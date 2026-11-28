@@ -342,8 +342,16 @@ Publishers are thin: they call the project's own validated functions, never re-i
   -0.10 (t -0.8), ~0 both halves. CONTRACTING was followed by lower 3m returns (1.0 vs 3.2%), higher vol (19 vs 13%)
   and deeper 3-month drawdowns (-8.5 vs -4.0%), but higher 12m returns before 1990 (17 vs 12%); EXPANDING did no
   better than MODERATE. Beyond trailing vol it adds little for next-3m vol (t -1.7).
-- Technical gauge ranks components against a mostly-bullish 2 years, so ordinary pullbacks
-  read BEARISH (e.g. 25 with SPY 5.7% above its 200-day). Consider a longer window.
+- Technical gauge, tested 2026-11-28 (scratch `tech_cuts.py`, not in the job; SPY 1993-08..2026-08, reading used a
+  session late): bands left at 40/60 with labels at 20/80. Sessions split 9 / 20 / 25 / 36 / 10% oversold ..
+  overbought (median 57: RSI and stochastic run high in a rising market), so the extremes are balanced; re-centering
+  on percentiles (20th / 80th = 31 / 74) only hides the drift. Direction flips: 2010-26 low readings led (oversold
+  +2.1% next month vs +1.1% neutral, NW t of higher band -> higher return -2.2..-2.5 for every cut-off), 1993-2010 the
+  other way (t +0.3..+1.4); rank IC next month -0.05 (t -1.0). Low readings came before higher vol (26 vs 13%) and
+  deeper 1-month drawdowns (-4.2 vs -2.0%); beyond 21-day vol alone t -3.9 both halves, but with VIX and 5-day vol
+  added t -1.9 / -0.2, and ~0 with the 63-day drawdown. A longer ranking window does not stop pullbacks reading
+  BEARISH (median 57 / 58 / 58 for 2 / 5 / 10 years; below 40 with SPY > 3% above its 200-day 10.9 / 9.7 / 9.2% of
+  sessions): the short-term components (RSI, stochastic, MACD) cause it. More weight on the 200-day distance would.
 - Calibrate gauges against SimpleVisor readings during the trial (log both daily).
 - FMP (checked 2026-11-07): no fund-flow endpoint; analyst estimates are current consensus only
   (Starter: annual, US); Starter has historical analyst grades for US stocks, which Yahoo also
