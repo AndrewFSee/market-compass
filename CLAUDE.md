@@ -352,6 +352,15 @@ Publishers are thin: they call the project's own validated functions, never re-i
   added t -1.9 / -0.2, and ~0 with the 63-day drawdown. A longer ranking window does not stop pullbacks reading
   BEARISH (median 57 / 58 / 58 for 2 / 5 / 10 years; below 40 with SPY > 3% above its 200-day 10.9 / 9.7 / 9.2% of
   sessions): the short-term components (RSI, stochastic, MACD) cause it. More weight on the 200-day distance would.
+- Fear / greed gauge, tested 2026-11-28 (scratch `fg_cuts.py`, not in the job): the stored history starts 2022-08, so
+  it was rebuilt from 1993 with `ind.fear_greed` on long inputs (hub SPY / VIX, credit project HY / IG, a DGS10
+  return proxy for IEF, Ken French 49-industry breadth); vs the stored gauge corr 0.94, mean abs gap 4.8. Corr with
+  the technical gauge 0.87. Bands left at 40/60 with labels at 20/80 (rebuild 15 / 19 / 26 / 32 / 10%, stored
+  8.5 / 16 / 30 / 34 / 11%). Next month by label: extreme fear +2.0%, fear +1.0, neutral +0.7, greed +0.8, extreme
+  greed +0.8; NW t of greedier band -> higher return -1.6..-2.1 by cut-off (1993-2010 -0.7..-0.8, 2010-26
+  -1.7..-2.4); rank IC next month -0.08 (t -1.6; -0.12 / -0.07 by half), 3 months ~0. Beyond the technical gauge
+  t -2.4 / -0.3 by half. Fear came before more vol (25 vs 13%) and deeper drawdowns (-3.9 vs -2.0%), nothing beyond
+  VIX and 5-day vol (t -0.8). The page caption says only the fear side has led; keep it that way if the recipe changes.
 - Calibrate gauges against SimpleVisor readings during the trial (log both daily).
 - FMP (checked 2026-11-07): no fund-flow endpoint; analyst estimates are current consensus only
   (Starter: annual, US); Starter has historical analyst grades for US stocks, which Yahoo also

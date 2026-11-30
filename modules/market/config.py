@@ -309,8 +309,11 @@ GAUGES = {
     "fear_greed": {
         "title": "Fear / Greed",
         "lo": 0, "hi": 100, "cuts": [40, 60], "colors": ["red", "amber", "teal"],  # fear = red, as elsewhere
+        # tested 2026-11-28 on a 1993-2026 rebuild (see CLAUDE.md): only the fear side has led
         "caption": "Market sentiment, 0-100. Built from momentum, breadth, volatility, "
-                   "safe-haven and junk-bond demand. Extremes tend to mark reversals.",
+                   "safe-haven and junk-bond demand. Since 1993, extreme fear (<20) has been followed "
+                   "by above-average next-month S&P returns (about +2% vs +0.8%); extreme greed by "
+                   "about average ones.",
     },
     "liquidity": {
         "title": "Liquidity Regime",
