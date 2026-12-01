@@ -297,6 +297,30 @@ Publishers are thin: they call the project's own validated functions, never re-i
   month, 0.48 with French 12 months later (growth side 0.69, value side 0.19, different universe), so the page shows it
   as an "early estimate" calibrated on French a year later (`LIVE_LEAD_MONTHS`), never as the signal.
 
+## Stock & portfolio risk (modules/risk, added 2026-12-01)
+- Job "risk" runs after "market" and reuses its price panels, which the market job now saves as `market/stock_closes`
+  (members, 5 years) and `market/etf_closes` (its ETFs + the global-markets ETFs); no second download. It adds any
+  ticker in the saved holdings (`risk/holdings`) the panels lack (Yahoo, 5 years; `CASH` is a built-in holding that
+  never moves) and Ken French's daily 5 factors + momentum (download; they end ~2 months back). Keeps only sessions
+  SPY traded. Writes `stocks` (per name: beta, R^2, idiosyncratic vol, 1m/3m/1y and forecast vol, 1-day VaR / ES
+  95/99 over 504 sessions, 1-year max drawdown, factor loadings), `daily_returns` (float32, for the page's portfolio
+  maths), `rolling_beta` (24 month-ends), summary.json. `calc.py` is pure.
+- The page (Portfolio section, "Stock & Portfolio Risk") has a holdings editor; it saves `risk/holdings` itself, the
+  second deliberate exception to "pages only read" (input, not results). Portfolio: weighted beta, vol from the
+  covariance of the last 252 and 63 sessions (geometric mean), risk share per holding, R^2 vs SPY, diversification
+  ratio, historical VaR with today's weights, SPY hedge in dollars, deepest SPY declines replayed, factor exposures.
+- Estimators chosen by a test (scratch `risk/validate.py`, `semi.py` on TickerLake member prices incl. removed members;
+  numbers in `config.VALIDATION`, which the page states): 155 month-ends 2012-12..2025-10, ~440 members, target = next
+  52 weeks' weekly OLS beta. Welch slope-winsorized beta (daily, 3 yrs, half-life 126 sessions, clip [-2, 4] x SPY)
+  -9.7% MSE vs 1-year daily OLS (t -4.4; both halves; -15% vs next year's daily beta). Weekly 2-year OLS +12.9% (+22%
+  since 2019), monthly 5-year +35%, Blume +1.4%, Vasicek on weekly 2y +4.9%, shrinking the winsorized beta 20% worse.
+  Vol (log MSE vs 1-year): geometric mean of 3-month and 1-year -8.3% next 3 months (t -1.4), -2.1% next year; 1-month
+  +41 / +66% and RiskMetrics EWMA 0.94 +11 / +31% worse. Downside minus upside beta does not persist (rank corr with
+  next year's gap +0.02 daily, -0.01 weekly; plain beta forecasts next year's downside beta better), so not shown.
+- Beta level (2026-11-30): the median member's beta to SPY is 0.60 (winsorized) / 0.70 (2-year OLS), R^2 0.14; RSP's beta
+  0.75. Before 2023 the median was ~1.0 and R^2 ~0.3 (2-year OLS on TickerLake prices: 2014 1.01, 2021 1.07, 2023 0.95,
+  2024 0.87, 2025 0.80): SPY's largest members dominate it. The page states this; it is not a data error.
+
 ## Look-alikes (modules/analogs)
 - Job "analogs" runs after "market" (reads `market/long_history` and `credit/spreads`, no
   network). `engine.py` is pure: `build_state` (features in `config.FEATURES`, each shifted by

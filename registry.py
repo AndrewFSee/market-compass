@@ -73,6 +73,7 @@ PAGES = {
         {"path": "modules/analyst/page.py", "title": "Analyst", "icon": ":material/psychology:"},
     ],
     "Portfolio": [
+        {"path": "modules/risk/page.py", "title": "Stock & Portfolio Risk", "icon": ":material/balance:"},
         {"path": "modules/tailrisk/page.py", "title": "Tail Risk", "icon": ":material/warning:"},
     ],
     # Example - add your existing Streamlit projects like this:
@@ -103,6 +104,8 @@ JOBS = {
     "breadth": {"cmd": [venv_python(TICKERLAKE), "scripts/publish_breadth_to_hub.py"], "cwd": str(TICKERLAKE)},
     "market": "modules.market.job:run",
     "analogs": "modules.analogs.job:run",  # reads market + credit output, so after both
+    # betas, volatility, tails, factor loadings from the market job's price panels (+ saved holdings it lacks)
+    "risk": "modules.risk.job:run",
     "macro": {"cmd": [venv_python(MACRO), "scripts/publish_to_hub.py"], "cwd": str(MACRO), "timeout": 1800},
     "vol": {"cmd": [venv_python(VOL), "scripts/publish_to_hub.py"], "cwd": str(VOL)},
     "tailrisk": {"cmd": [venv_python(TAILRISK), "scripts/publish_to_hub.py"],

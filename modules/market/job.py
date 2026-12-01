@@ -412,8 +412,11 @@ def build(inputs: dict, log=print) -> dict:
         "missing": sorted(set(inputs.get("missing", []))),
         "counts": {"etfs": int(etf.shape[1]), "stocks": int(stocks.shape[1]), "fred": len(fred)},
     }
+    # the price panels themselves, for the risk module (betas, volatility, portfolio risk) to reuse
+    closes = {"stock_closes": stocks.astype("float32"),
+              "etf_closes": etf.combine_first(glob.drop(columns=[c for c in glob if c in etf])).astype("float32")}
     return {"gauges": gauges, "gauge_history": history, "econ_history": econ_history, "long_history": long_history,
-            "breadth": breadth, "etf_returns": etf_returns, "constituents_perf": cons_perf,
+            "breadth": breadth, "etf_returns": etf_returns, "constituents_perf": cons_perf, **closes,
             "rotation_path": rotation_path, "rotation_now": rotation_now, "rotation_stats": rotation_stats,
             "global_markets": global_markets, "headline_econ": headline, **extras, "meta": meta}
 

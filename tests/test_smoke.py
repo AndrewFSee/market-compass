@@ -1290,3 +1290,75 @@ def test_sentiq_page_without_data(tmp_path, monkeypatch):
     page = AppTest.from_file(str(ROOT / "modules" / "sentiq" / "page.py"), default_timeout=60).run()
     assert not page.exception
     assert page.info
+
+
+# ----------------------------------------------------------------- stock & portfolio risk
+def test_risk_calc():
+    import numpy as np
+    from modules.risk import calc
+    rng = np.random.default_rng(3)
+    idx = pd.bdate_range("2022-01-03", periods=800)
+    m = pd.Series(0.01 * rng.standard_normal(len(idx)), index=idx)
+    R = pd.DataFrame({"A": 1.5 * m + 0.002 * rng.standard_normal(len(idx)),
+                      "B": 0.5 * m + 0.002 * rng.standard_normal(len(idx))}, index=idx)
+    ols = calc.ols_beta(R, m, 200)
+    assert ols.at["A", "beta"] == pytest.approx(1.5, abs=0.02) and ols.at["B", "r2"] == pytest.approx(0.25 / 0.29, abs=0.03)
+    assert calc.bsw_beta(R, m, 126)["A"] == pytest.approx(1.5, abs=0.02)
+    # one huge jump moves plain OLS but barely the slope-winsorized beta
+    R2 = R.copy()
+    R2.iloc[-5, 0] = 0.5 if m.iloc[-5] > 0 else -0.5
+    assert abs(calc.bsw_beta(R2, m, 126)["A"] - 1.5) < abs(calc.ols_beta(R2, m, 200).at["A", "beta"] - 1.5)
+    # recent days count more: a beta that changes halfway is closer to the new one
+    R3 = R.copy()
+    R3.iloc[400:, 0] = 0.8 * m.iloc[400:]
+    assert calc.bsw_beta(R3, m, 126)["A"] < calc.ols_beta(R3, m, 200).at["A", "beta"]
+    # portfolio: two holdings, known covariance; risk shares add to 1; weights normalize
+    h = calc.normalize_holdings(pd.DataFrame({"ticker": ["a", "B", "a"], "amount": [30.0, 50.0, 20.0]}))
+    assert h.set_index("ticker")["weight"].to_dict() == {"A": 0.5, "B": 0.5}
+    stats = pd.DataFrame({"beta": [1.5, 0.5]}, index=["A", "B"])
+    daily = R.assign(SPY=m)
+    out = calc.portfolio_risk(pd.Series({"A": 0.5, "B": 0.5}), daily, stats, m, 252, 120)
+    assert out["beta"] == pytest.approx(1.0)
+    assert out["positions"]["risk_share"].sum() == pytest.approx(1.0)
+    w = np.array([0.5, 0.5])
+    expect = np.sqrt(w @ (R.iloc[-252:].cov().to_numpy() * 252) @ w)
+    assert out["vol"] == pytest.approx(expect)
+    assert out["positions"].at["A", "risk_share"] > 0.5       # the high-beta holding carries more of the risk
+    # VaR / ES and drawdown episodes
+    var, es = calc.hist_var_es(pd.Series(np.linspace(-0.05, 0.05, 1001)), 0.99)
+    assert var == pytest.approx(0.049, abs=1e-3) and es > var
+    px = pd.Series([100, 110, 90, 95, 120, 130, 100, 131], index=pd.bdate_range("2024-01-01", periods=8), dtype=float)
+    eps = calc.drawdown_episodes(px, 3, 0.05)
+    assert [round(d, 3) for *_, d in eps] == [-0.182, -0.231]
+    # French daily file
+    text = "header\n\n  title\n,Mkt-RF,SMB,RF\n20260102,   1.00,  -0.50,   0.01\n20260105,  -2.00,   0.25,   0.01\n\nCopyright\n"
+    f = calc.parse_french_daily(text)
+    assert f.loc["2026-01-05", "Mkt-RF"] == pytest.approx(-0.02) and list(f.columns) == ["Mkt-RF", "SMB", "RF"]
+
+
+def test_risk_job_and_page(demo_data):
+    from streamlit.testing.v1 import AppTest
+    from core import store
+    from modules.risk import job
+    store.save_frame("risk", "holdings", pd.DataFrame({"ticker": ["SPY", "NEWCO", "CASH"], "amount": [50.0, 30.0, 20.0],
+                                                       "mode": "Percent"}))
+    s = job.run(demo=True, log=lambda *a: None)
+    t = store.load_frame("risk", "stocks").set_index("ticker")
+    assert s["added"] == ["NEWCO"] and t.at["NEWCO", "kind"] == "added"       # CASH is not downloaded
+    assert t.at["SPY", "beta"] == pytest.approx(1.0, abs=1e-6)
+    assert t["beta"].notna().sum() > 100 and t["vol"].gt(0).all()
+    assert {"f_Mkt-RF", "f_Mom", "factor_r2"} <= set(t.columns)
+    page = AppTest.from_file(str(ROOT / "modules" / "risk" / "page.py"), default_timeout=90).run()
+    assert not page.exception, page.exception
+    labels = [m.label for m in page.metric]
+    assert "Beta to S&P 500" in labels and "Risk from the market" in labels
+    text = " ".join(m.value for m in page.markdown)
+    assert "slope-winsorized" in text
+
+
+def test_risk_page_without_data(tmp_path, monkeypatch):
+    monkeypatch.setenv("HUB_DATA_DIR", str(tmp_path))
+    from streamlit.testing.v1 import AppTest
+    page = AppTest.from_file(str(ROOT / "modules" / "risk" / "page.py"), default_timeout=60).run()
+    assert not page.exception
+    assert page.info
