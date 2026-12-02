@@ -65,6 +65,7 @@ PAGES = {
         {"path": "modules/events/page.py", "title": "Events & Odds", "icon": ":material/event:"},
         {"path": "modules/style/page.py", "title": "Value & Growth", "icon": ":material/scatter_plot:"},
         {"path": "modules/buybacks/page.py", "title": "Buybacks", "icon": ":material/currency_exchange:"},
+        {"path": "modules/sentiq/page.py", "title": "Filings & Calls", "icon": ":material/article:"},
     ],
     "Research": [
         {"path": "modules/analogs/page.py", "title": "Look-alikes", "icon": ":material/history:"},
@@ -72,6 +73,7 @@ PAGES = {
         {"path": "modules/analyst/page.py", "title": "Analyst", "icon": ":material/psychology:"},
     ],
     "Portfolio": [
+        {"path": "modules/risk/page.py", "title": "Stock & Portfolio Risk", "icon": ":material/balance:"},
         {"path": "modules/tailrisk/page.py", "title": "Tail Risk", "icon": ":material/warning:"},
     ],
     # Example - add your existing Streamlit projects like this:
@@ -102,6 +104,8 @@ JOBS = {
     "breadth": {"cmd": [venv_python(TICKERLAKE), "scripts/publish_breadth_to_hub.py"], "cwd": str(TICKERLAKE)},
     "market": "modules.market.job:run",
     "analogs": "modules.analogs.job:run",  # reads market + credit output, so after both
+    # betas, volatility, tails, factor loadings from the market job's price panels (+ saved holdings it lacks)
+    "risk": "modules.risk.job:run",
     "macro": {"cmd": [venv_python(MACRO), "scripts/publish_to_hub.py"], "cwd": str(MACRO), "timeout": 1800},
     "vol": {"cmd": [venv_python(VOL), "scripts/publish_to_hub.py"], "cwd": str(VOL)},
     "tailrisk": {"cmd": [venv_python(TAILRISK), "scripts/publish_to_hub.py"],
@@ -122,5 +126,8 @@ JOBS = {
     # then Claude classifies each new filing once (modules/buybacks/news.py; ~$0.01 a filing)
     "buyback_news": {"cmd": [venv_python(SENTIQ), "scripts/publish_buyback_candidates_to_hub.py"], "cwd": str(SENTIQ)},
     "buyback_news_classify": "modules.buybacks.news:run",
+    # scored 8-Ks / earnings calls, collector health, research status: read from SentIQ's store (no SEC or
+    # model calls; ~1.5 min). No returns are published (SentIQ's holdout stays unseen until its looks)
+    "sentiq": {"cmd": [venv_python(SENTIQ), "scripts/publish_news_to_hub.py"], "cwd": str(SENTIQ), "timeout": 1800},
     "analyst": "modules.analyst.job:run",  # last: reads everything the others published
 }

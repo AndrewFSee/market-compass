@@ -121,7 +121,7 @@ Publishers are thin: they call the project's own validated functions, never re-i
   `data/features.csv`), summary.json (live nowcast, config from `config/settings.yaml` as in
   `run_nowcast.py`). Only the walk-forward panel is used as history: a single
   `Nowcaster.run()` history is in-sample. The panel is not rebuilt by the job
-  (`scripts/build_features.py --start 1967-01-31`, ~3 h); the monthly task below rebuilds it,
+  (`scripts/build_features.py --start 1967-01-31`, ~9 h as of 2026-11); the monthly task below rebuilds it,
   and the page warns when it is >45 days old.
 - **vol** (stochastic-vol-surface) -> `data/vol/`: overview, history, market, forecasts,
   summary.json. No network: reads what the project's own scheduled scrapers wrote, so the
@@ -148,8 +148,21 @@ Publishers are thin: they call the project's own validated functions, never re-i
 - **augury** (augury, added 2026-11-10) -> `data/augury/`: forecast (ticker x horizon 1/5/21: VaR/ES,
   90% price range, vol_ann, gjr_vol_ann, realised_vol_21d, iv), bands (21-day price quantiles), prices
   (last 260 closes), track (every walk-forward forecast since 2016 with outcome: y, var_1/var_5, hit_*,
-  cov_*, crps, pit; models "augury" and, for IV tickers, "gjr"), summary.json (groups, models, iv_views,
-  per-ticker scores incl. last-250-day Basel zone, errors). The publisher downloads from Yahoo, cuts
+  cov_*, crps, pit; models "augury" and, for IV tickers and single stocks, "gjr"), summary.json (groups, models,
+  iv_views, short_iv_views, earnings {next_release, next_session, multiplier, event_days}, per-ticker scores
+  incl. last-250-day Basel zone, errors). Since 2026-11-15 the 8 single stocks add earnings-day variance
+  (augury `EventForecaster`, release times from Yahoo `get_earnings_dates`: before 12:00 NY -> that session,
+  later -> next; the move's size is the EW mean of the stock's past earnings-day r^2, not a multiple of current
+  vol: earnings moves are ~4.5-5.7% whatever the vol level, so a multiple ran too narrow in calm markets and too
+  wide in volatile ones) and SPY's 1-day horizon uses VIX9D (`TermForecaster`, `SHORT_IV_VIEWS`); a ticker whose
+  model name changed gets its track rebuilt. Measured (augury example 33, walk-forward 2016-): stocks CRPS 1-day
+  -1.08%, 5-day -1.08%, 21-day -0.31%, every stock, both halves; on earnings sessions -15.3%, 1% VaR breaches
+  16.5% -> 2.3%, 90% band 37% -> 90%; SPY 1-day -0.23% (t -3.3, both halves). Upcoming dates from Yahoo can be
+  estimates until confirmed. Tested and left out: CPI / jobs / PPI / FOMC days as extra variance (index
+  ETFs ~0, bond / credit ETFs -0.3%, equities slightly worse: their VIX-type views already price the events);
+  SPY's own 30-day ATM IV instead of VIX (worse at every horizon); each ticker's own Tradier ATM IV (vol-surface
+  project, only Feb-Nov 2026 for 9 tickers, Oct for the rest: pooled 1-day -0.36% t -2.6, MSFT / TSLA -0.7..-3%;
+  retest after ~a year of history). Scratch: `events/event_wf.py`, `options_wf.py`. The publisher downloads from Yahoo, cuts
   partial bars (`augury.monitoring.last_final_session`, 4:15 PM New York) and extends the stored track
   record, recomputing only ~40 trailing origins on the original refit schedule (first run ~7 min for
   28 tickers, then ~25 s; `--rebuild` starts over, `--only SPY,QQQ` merges). The page (Risk Forecasts)
@@ -284,6 +297,30 @@ Publishers are thin: they call the project's own validated functions, never re-i
   month, 0.48 with French 12 months later (growth side 0.69, value side 0.19, different universe), so the page shows it
   as an "early estimate" calibrated on French a year later (`LIVE_LEAD_MONTHS`), never as the signal.
 
+## Stock & portfolio risk (modules/risk, added 2026-12-01)
+- Job "risk" runs after "market" and reuses its price panels, which the market job now saves as `market/stock_closes`
+  (members, 5 years) and `market/etf_closes` (its ETFs + the global-markets ETFs); no second download. It adds any
+  ticker in the saved holdings (`risk/holdings`) the panels lack (Yahoo, 5 years; `CASH` is a built-in holding that
+  never moves) and Ken French's daily 5 factors + momentum (download; they end ~2 months back). Keeps only sessions
+  SPY traded. Writes `stocks` (per name: beta, R^2, idiosyncratic vol, 1m/3m/1y and forecast vol, 1-day VaR / ES
+  95/99 over 504 sessions, 1-year max drawdown, factor loadings), `daily_returns` (float32, for the page's portfolio
+  maths), `rolling_beta` (24 month-ends), summary.json. `calc.py` is pure.
+- The page (Portfolio section, "Stock & Portfolio Risk") has a holdings editor; it saves `risk/holdings` itself, the
+  second deliberate exception to "pages only read" (input, not results). Portfolio: weighted beta, vol from the
+  covariance of the last 252 and 63 sessions (geometric mean), risk share per holding, R^2 vs SPY, diversification
+  ratio, historical VaR with today's weights, SPY hedge in dollars, deepest SPY declines replayed, factor exposures.
+- Estimators chosen by a test (scratch `risk/validate.py`, `semi.py` on TickerLake member prices incl. removed members;
+  numbers in `config.VALIDATION`, which the page states): 155 month-ends 2012-12..2025-10, ~440 members, target = next
+  52 weeks' weekly OLS beta. Welch slope-winsorized beta (daily, 3 yrs, half-life 126 sessions, clip [-2, 4] x SPY)
+  -9.7% MSE vs 1-year daily OLS (t -4.4; both halves; -15% vs next year's daily beta). Weekly 2-year OLS +12.9% (+22%
+  since 2019), monthly 5-year +35%, Blume +1.4%, Vasicek on weekly 2y +4.9%, shrinking the winsorized beta 20% worse.
+  Vol (log MSE vs 1-year): geometric mean of 3-month and 1-year -8.3% next 3 months (t -1.4), -2.1% next year; 1-month
+  +41 / +66% and RiskMetrics EWMA 0.94 +11 / +31% worse. Downside minus upside beta does not persist (rank corr with
+  next year's gap +0.02 daily, -0.01 weekly; plain beta forecasts next year's downside beta better), so not shown.
+- Beta level (2026-11-30): the median member's beta to SPY is 0.60 (winsorized) / 0.70 (2-year OLS), R^2 0.14; RSP's beta
+  0.75. Before 2023 the median was ~1.0 and R^2 ~0.3 (2-year OLS on TickerLake prices: 2014 1.01, 2021 1.07, 2023 0.95,
+  2024 0.87, 2025 0.80): SPY's largest members dominate it. The page states this; it is not a data error.
+
 ## Look-alikes (modules/analogs)
 - Job "analogs" runs after "market" (reads `market/long_history` and `credit/spreads`, no
   network). `engine.py` is pure: `build_state` (features in `config.FEATURES`, each shifted by
@@ -307,7 +344,7 @@ Publishers are thin: they call the project's own validated functions, never re-i
   still raises so run_jobs logs it as FAILED.
 - Tools say what lag is normal so briefs don't report it as missing data: the economic gauge's
   final month trails by 1-2 months (75% coverage rule); the macro panel is a monthly-rebuilt
-  walk-forward history (~3 h, rows knowable 60 days after their month); HYG's thin chain often
+  walk-forward history (~9 h, rows knowable 60 days after their month); HYG's thin chain often
   misses the 30-day fit, so `vol_overview` adds the last available reading with its date.
 - Needs `ANTHROPIC_API_KEY` in `.env` (app.py and run_jobs.py load it). Tests never call
   the API: they fake the client / `agent.ask`.
@@ -317,10 +354,37 @@ Publishers are thin: they call the project's own validated functions, never re-i
   `job.last_complete_session` cuts all market prices to the last complete session.
 
 ## Open items / ideas
-- Liquidity gauge never reached its LOOSE band (>35) in 5 years of real history (max ~34):
-  the band cut-offs or the averaging of 8 z-scores probably need calibrating.
-- Technical gauge ranks components against a mostly-bullish 2 years, so ordinary pullbacks
-  read BEARISH (e.g. 25 with SPY 5.7% above its 200-day). Consider a longer window.
+- Gauge band cut-offs, tested 2026-11-28 (scratch `liq_cuts.py`, `econ_cuts.py`, not in the job). The cut-offs are
+  round numbers, not taken from any paper. Liquidity: averaging 8 partly correlated factor scores gives the
+  composite an sd of ~22, so at +/-35 it sat 7 / 91 / 2% tight / neutral / loose (2006-26; never LOOSE in the last
+  5 years). Now +/-20 (~ its 20th / 80th percentile, -17 / +18; 18 / 67 / 16%). No cut-off, fixed, walk-forward
+  percentile or rescaled composite predicts SPY: looser band -> higher next 1m / 3m return NW t 1.1 / 1.3 at +/-20,
+  at most 1.6; rank IC +0.09-0.10 (238 months, ~+0.08 both halves). Tight months were followed by more vol (20 vs
+  15%) and deeper 1-month drawdowns (-4 vs -2.4%), but beyond last month's vol the gauge adds nothing (t -1.0).
+  Economic: sd 27, +/-35 gives 10 / 83 / 7% (1954-2026), so it was left at +/-35. Against French market returns
+  1954-2026 (lag 1 month; stored history uses revised data and full-sample GDP weights): rank IC next 3m -0.03, 12m
+  -0.10 (t -0.8), ~0 both halves. CONTRACTING was followed by lower 3m returns (1.0 vs 3.2%), higher vol (19 vs 13%)
+  and deeper 3-month drawdowns (-8.5 vs -4.0%), but higher 12m returns before 1990 (17 vs 12%); EXPANDING did no
+  better than MODERATE. Beyond trailing vol it adds little for next-3m vol (t -1.7).
+- Technical gauge, tested 2026-11-28 (scratch `tech_cuts.py`, not in the job; SPY 1993-08..2026-08, reading used a
+  session late): bands left at 40/60 with labels at 20/80. Sessions split 9 / 20 / 25 / 36 / 10% oversold ..
+  overbought (median 57: RSI and stochastic run high in a rising market), so the extremes are balanced; re-centering
+  on percentiles (20th / 80th = 31 / 74) only hides the drift. Direction flips: 2010-26 low readings led (oversold
+  +2.1% next month vs +1.1% neutral, NW t of higher band -> higher return -2.2..-2.5 for every cut-off), 1993-2010 the
+  other way (t +0.3..+1.4); rank IC next month -0.05 (t -1.0). Low readings came before higher vol (26 vs 13%) and
+  deeper 1-month drawdowns (-4.2 vs -2.0%); beyond 21-day vol alone t -3.9 both halves, but with VIX and 5-day vol
+  added t -1.9 / -0.2, and ~0 with the 63-day drawdown. A longer ranking window does not stop pullbacks reading
+  BEARISH (median 57 / 58 / 58 for 2 / 5 / 10 years; below 40 with SPY > 3% above its 200-day 10.9 / 9.7 / 9.2% of
+  sessions): the short-term components (RSI, stochastic, MACD) cause it. More weight on the 200-day distance would.
+- Fear / greed gauge, tested 2026-11-28 (scratch `fg_cuts.py`, not in the job): the stored history starts 2022-08, so
+  it was rebuilt from 1993 with `ind.fear_greed` on long inputs (hub SPY / VIX, credit project HY / IG, a DGS10
+  return proxy for IEF, Ken French 49-industry breadth); vs the stored gauge corr 0.94, mean abs gap 4.8. Corr with
+  the technical gauge 0.87. Bands left at 40/60 with labels at 20/80 (rebuild 15 / 19 / 26 / 32 / 10%, stored
+  8.5 / 16 / 30 / 34 / 11%). Next month by label: extreme fear +2.0%, fear +1.0, neutral +0.7, greed +0.8, extreme
+  greed +0.8; NW t of greedier band -> higher return -1.6..-2.1 by cut-off (1993-2010 -0.7..-0.8, 2010-26
+  -1.7..-2.4); rank IC next month -0.08 (t -1.6; -0.12 / -0.07 by half), 3 months ~0. Beyond the technical gauge
+  t -2.4 / -0.3 by half. Fear came before more vol (25 vs 13%) and deeper drawdowns (-3.9 vs -2.0%), nothing beyond
+  VIX and 5-day vol (t -0.8). The page caption says only the fear side has led; keep it that way if the recipe changes.
 - Calibrate gauges against SimpleVisor readings during the trial (log both daily).
 - FMP (checked 2026-11-07): no fund-flow endpoint; analyst estimates are current consensus only
   (Starter: annual, US); Starter has historical analyst grades for US stocks, which Yahoo also
@@ -396,6 +460,54 @@ Publishers are thin: they call the project's own validated functions, never re-i
   at 5 days and -1.6 (t -1.4) at 21; inflation -2.6 (t -2.6) and -16.9 (t -2.0) (its 21-day bands were too wide when CPI y/y
   > 3%, mean (y/std)^2 0.66). Below the 200-day its 1-5 day bands run slightly narrow ((y/std)^2 1.06-1.15, 90% band 85-86%),
   not enough to fix out of sample. So no risk dial was added to the Risk Forecasts page.
+- Gauges in combination, research only (2026-11-15, scratch `combo/fetch_data.py`, `combo_test.py`, `combo_more.py`;
+  not a job): weekly S&P 500 1991-2026-09 with long-history gauges: hub `technical` and `fear_greed` recipes on long
+  inputs (VIX, Baa-10Y as the junk component, a 10Y return proxy, breadth from Ken French's 49 industries), -NFCI as
+  liquidity, Baa-10Y level / 13-week change, % above 200-day, VIX, VIX - realized, 21-day realized vol, industries above
+  200-day, nowcaster recession probability (2-month lag), 10Y-3M, CPI y/y. AAII refuses automated downloads (403); CBOE's
+  put/call CSV ends 2019-10, so neither was used. Targets: next 4 / 13-week return, a 5% drawdown within 21 sessions.
+  Pre-stated combinations (halves 1992-2008 / 2009-2026): oversold with credit NOT widening did not beat oversold with
+  credit widening (2009+: +1.00% vs +2.22% next 4 weeks); fear + oversold beat oversold alone only in 2009+ (13 weeks
+  +5.9% vs +3.0%, t 2.3; 1992-2008 +1.7 vs +2.1); risk-off (below 200-day, VIX above its 1-yr median, credit widening)
+  raised 5% drawdown odds to 40% / 31% vs 13% in both halves, but below-200-day alone gives 32% / 29%; overbought + greed
+  with narrow breadth occurred 2 weeks in 35 years (untestable). Walk-forward from 2000 (refit each January, expanding):
+  all gauges in a ridge model, rank IC with next 4 weeks -0.04 (2000-12) / +0.14 (2013-26, t 2.2), next 13 weeks -0.14 /
+  +0.21; boosted trees worse; single gauges mostly negative out of sample (relations learned in the 1990s reversed:
+  trend -0.22, t -4.8). Drawdown odds: VIX + realized vol AUC 0.627 / 0.621; all gauges 0.448 / 0.624; vol + any one
+  gauge at most +0.02 (technical, breadth, fear/greed); a rolling 10-year window was worse everywhere. So no combination
+  adds reliably beyond volatility for risk, and no direction model holds in both halves.
+- Sector / industry / factor rotation, research only (2026-11-16, scratch `rotf/rotation_signals.py`, `etf_check.py`,
+  `why.py`; not a job). Ken French 49 industries (monthly since 1926), signals fixed up front, monthly rank IC with next month
+  (NW t): 12-1 momentum +0.079 (t 7.0) 1930-63, +0.079 (4.7) 1964-94, +0.040 (3.0) 1995-2026, +0.037 (2.3) 2010-26; residual
+  momentum (net of beta x market) similar (+0.043 / +0.037); 52-week-high fades (+0.021 t 1.2 since 2010); 1-month reversal,
+  industry B/M and low vol ~0 since 1995. But since 2000 it is borderline: 49 industries IC +0.029 (t 2.1), top-minus-bottom
+  quarter +3.8%/yr (t 1.3); 12 industries +0.040 (t 1.9); the 20 largest of the 49 +0.015 (t 0.8), so what remains sits in
+  smaller industries. On tradable ETFs (top k equal-weight, 10 bp/turnover): 11 sector SPDRs 2000-26 IC +0.006, top 3 vs
+  equal weight +0.07%/yr (t 0.0); 24 industry ETFs 2008-26 IC +0.013, top 5 +1.9%/yr (t 0.7; -1.0 then +4.6 by half);
+  residual momentum no better. Factors (Mkt, SMB, HML, RMW, CMA, Mom, ST/LT reversal, 1963-): time-series factor momentum
+  (hold a factor only after a positive 12 months) alpha over always-on +0.9 (t 2.1) / +0.8 (1.6) / +0.7 (1.3) for 1964-94 /
+  1995-2026 / 2010-26; cross-sectional (top half) +1.0 / +1.3 / +1.7 (t 1.2-2.0); valuation-spread timing (Haddad-Kozak-
+  Santosh, B/M of long minus short leg, price-updated) +1.4 / +0.2 / +1.2 (t < 1.7); vol-managed factors ~0 or worse except
+  Mom. These are paper long-short factors; on long-only factor ETFs (MTUM, VLUE, QUAL, USMV, SIZE, IWF, IWD, IWM, 2014-26)
+  12-1 ranking IC -0.015, top 3 vs equal weight -0.2%/yr. Net: nothing tradable beyond the growth/value investment gap.
+  Follow-ups the same day (scratch `rotf/ratings_sector.py`, `size_gaps.py`, `macro_rotation.py`). Broker rating and
+  price-target changes by sector (TickerLake `analyst_ratings`, current members' GICS sectors, 10 sector SPDRs, 2012-26):
+  net upgrades and net target raises over 1 / 3 months, raw and net of the sector's past 3-month return, rank IC with next
+  month -0.02..+0.02 (|t| < 1), top 3 vs equal weight -0.3..-2.2%/yr. Small vs large with the growth/value machinery
+  (French 2x3, small = mean of the three small portfolios): investment gap (small - big) one reading per July t 2.6
+  (-1999 t 2.3, 2000- t 1.5, rank corr +0.28), but the monthly rule earns +0.7%/yr over 50/50 (t 1.1; 2000- +0.2);
+  profitability gap and value spread nothing since 2000. Macro-conditional rules on French 12 industries (excess over
+  the market) and factors, 1977-99 / 2000-26: curve steepening with falling real yields -> financials, industrials, HML;
+  flattening -> defensives, RMW; credit widening -> SMB, cyclicals minus defensives: all |t| <= 1.4 and most signs flip
+  between halves. Growth x inflation quadrants (nowcaster real-activity factor lagged 2 months, CPI y/y trend), ranking
+  industries by their mean in the current quadrant over earlier months only: IC +0.03 in both halves (t 1.5 / 1.6), top 3
+  vs equal weight +1.0%/yr (t 1.0) before costs; factors held when their conditional mean is positive -0.35%/yr (t -2.1).
+  Per-industry HMMs (scratch `rotf/hmm_sectors.py`; Gaussian HMM K 2/3 on each industry's return over the equal-weight
+  group, alone or with log 6-month vol, refit each January on earlier months, forward-filtered probabilities; forecast =
+  (p_t A) . state means): French 12 industries K2 rank IC -0.017 (t -1.0) 1965-94, +0.026 (1.5) 1995-2026, +0.034 (1.4)
+  2010-26; 49 industries -0.024 (-2.2) / +0.016 (1.9) / +0.013 (1.3); every variant flips sign between 1965-94 and later,
+  and none beats plain 12-1 momentum on the same months (+0.049 / +0.053 / +0.034 on 12; +0.076 / +0.040 / +0.037 on 49).
+  The states mostly separate calm from volatile spells; their mean returns are small and noisy.
 - Possible additions: put/call ratio component, 52-week high/low
   history panel, sector/factor relative-strength analysis page, alerts when a gauge
   crosses a band.

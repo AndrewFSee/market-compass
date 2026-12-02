@@ -236,7 +236,7 @@ HEADLINE_ECON = [
     {"key": "gdp", "label": "Real GDP, q/q annualized", "series": ["GDPC1"], "kind": "saar", "unit": "%",
      "release": "gdp"},
 ]
-HEADLINE_SPARK = 24         # observations kept per tile for its sparkline
+HEADLINE_SPARK = 24         # releases kept per monthly / quarterly tile chart (daily series: last 2 years)
 
 
 # ---------------------------------------------------------------- FRED
@@ -309,12 +309,18 @@ GAUGES = {
     "fear_greed": {
         "title": "Fear / Greed",
         "lo": 0, "hi": 100, "cuts": [40, 60], "colors": ["red", "amber", "teal"],  # fear = red, as elsewhere
+        # tested 2026-11-28 on a 1993-2026 rebuild (see CLAUDE.md): only the fear side has led
         "caption": "Market sentiment, 0-100. Built from momentum, breadth, volatility, "
-                   "safe-haven and junk-bond demand. Extremes tend to mark reversals.",
+                   "safe-haven and junk-bond demand. Since 1993, extreme fear (<20) has been followed "
+                   "by above-average next-month S&P returns (about +2% vs +0.8%); extreme greed by "
+                   "about average ones.",
     },
     "liquidity": {
         "title": "Liquidity Regime",
-        "lo": -100, "hi": 100, "cuts": [-35, 35], "colors": ["red", "amber", "teal"],
+        # +/-20: the composite averages 8 partly correlated factors, so its sd is ~22 (2006-2026); at +/-35
+        # LOOSE held 2% of sessions. +/-20 ~ its 20th / 80th percentile (-17 / +18). Tested 2026-11-28: no
+        # cut-off predicts SPY's next 1 or 3 months (looser band -> higher return, NW t <= 1.6)
+        "lo": -100, "hi": 100, "cuts": [-20, 20], "colors": ["red", "amber", "teal"],
         "caption": "Composite of 8 macro liquidity factors (credit, rates, Fed balance "
                    "sheet, dollar). Higher = looser liquidity, lower = tighter.",
     },
@@ -363,7 +369,8 @@ def gauge_label(key: str, v: float | None) -> str:
         return ("OVERSOLD" if v < 20 else "BEARISH" if v < 40 else "NEUTRAL" if v <= 60
                 else "BULLISH" if v <= 80 else "OVERBOUGHT")
     if key == "liquidity":
-        return "TIGHT" if v < -35 else "NEUTRAL" if v <= 35 else "LOOSE"
+        lo, hi = GAUGES["liquidity"]["cuts"]
+        return "TIGHT" if v < lo else "NEUTRAL" if v <= hi else "LOOSE"
     if key == "economic":
         return "CONTRACTING" if v < -35 else "MODERATE" if v <= 35 else "EXPANDING"
     return ""

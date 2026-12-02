@@ -296,7 +296,10 @@ def _fake_augury(tmp_path, monkeypatch):
     store.save_json("augury", "summary", {
         "as_of": as_of.isoformat(), "published": "2026-03-02T18:20:00", "demo": False, "augury_version": "0.2.0",
         "groups": {"Index ETFs": ["SPY"], "Single stocks": ["AAPL"]},
-        "models": {"SPY": "gjr-skewt+iv0.5", "AAPL": "gjr-skewt"}, "iv_views": {"SPY": "^VIX"},
+        "models": {"SPY": "gjr+iv0.5+short1d", "AAPL": "gjr-skewt+earnings"}, "iv_views": {"SPY": "^VIX"},
+        "short_iv_views": {"SPY": "^VIX9D"},
+        "earnings": {"AAPL": {"next_release": "2026-03-05T16:00:00-05:00", "next_session": "2026-03-06",
+                              "multiplier": 6.0, "move_sd": 0.045, "event_days": [4]}},
         "track_start": "2016-01-01", "errors": {"XYZ": "ValueError: not enough price history"},
         "scores": {"SPY": {"n": 300, "since": "2025-01-02", "through": "2026-03-02",
                            "var": {"0.01": var, "0.05": {**var, "rate": 0.05}},
@@ -315,6 +318,7 @@ def test_augury_page_renders(tmp_path, monkeypatch):
     page.selectbox(key="aug_ticker").select("AAPL").run()  # no track record yet
     assert not page.exception, page.exception
     assert page.info
+    assert any("Reports Mar 05 after the close" in c.value for c in page.caption)  # earnings inside the window
 
 
 def test_augury_page_without_data(tmp_path, monkeypatch):
@@ -383,14 +387,19 @@ def test_gauges_carry_trend_and_market_link(demo_data):
     assert "spy" in store.load_frame("market", "gauge_history")
 
 
+def _hub_reload_helpers():
+    import os
+    src = (ROOT / "app.py").read_text(encoding="utf-8")
+    helper = src[src.index("HUB_PREFIXES = "):src.index("forget_changed_modules()\n")]
+    ns = {"os": os, "sys": sys, "ROOT": ROOT}
+    exec(helper, ns)  # just the helpers: running app.py itself would start Streamlit navigation
+    return ns["forget_changed_modules"], ns["stamp_loaded_modules"]
+
+
 def test_hub_forgets_modules_edited_while_running(tmp_path, monkeypatch):
     """Editing a module under the hub while the server runs must not leave pages on stale code."""
     import os
-    src = (ROOT / "app.py").read_text(encoding="utf-8")
-    helper = src[src.index("def forget_changed_modules"):src.index("forget_changed_modules()\n")]
-    ns = {"os": os, "sys": sys, "ROOT": ROOT}
-    exec(helper, ns)  # just the helper: running app.py itself would start Streamlit navigation
-    forget = ns["forget_changed_modules"]
+    forget, _ = _hub_reload_helpers()
 
     import modules.credit.config as cfg_mod
     forget()                                   # first sight: stamps the import time
@@ -402,6 +411,30 @@ def test_hub_forgets_modules_edited_while_running(tmp_path, monkeypatch):
         assert "modules.credit.config" in forget()
         assert "modules.credit.config" not in sys.modules
         from modules.credit import config as fresh  # the pages' form: must not reuse the package attribute
+        assert fresh is not cfg_mod
+    finally:
+        os.utime(path, (old, old))
+
+
+def test_hub_forgets_module_edited_between_import_and_next_run():
+    """A page imports a module during a run and the file is edited before the next run: the
+    end-of-run stamp must hold the import-time mtime, so the next run drops the module (it used
+    to take the edited mtime as the baseline and keep the stale module until a restart)."""
+    import os
+    forget, stamp = _hub_reload_helpers()
+    name = "modules.sentiq.config"
+    sys.modules.pop(name, None)
+    import modules.sentiq  # noqa: F401
+    if hasattr(sys.modules["modules.sentiq"], "config"):
+        delattr(sys.modules["modules.sentiq"], "config")
+    from modules.sentiq import config as cfg_mod   # imported "during run N"
+    stamp()                                        # end of run N
+    path = cfg_mod.__file__
+    old = os.path.getmtime(path)
+    try:
+        os.utime(path, (old + 5, old + 5))         # edited before run N + 1
+        assert name in forget()                    # start of run N + 1
+        from modules.sentiq import config as fresh
         assert fresh is not cfg_mod
     finally:
         os.utime(path, (old, old))
@@ -973,6 +1006,9 @@ def test_headline_econ_transforms():
     assert (out["ff"]["low"], out["ff"]["value"], out["ff"]["freq"]) == (3.75, 4.0, "daily")
     assert out["ff"]["up_is_good"] is None and out["curve"]["value"] == pytest.approx(0.5)
     assert out["gone"]["value"] is None
+    for h in (out["cpi"], out["pay"], out["gdp"], out["ff"]):       # every chart point has its date
+        assert len(h["spark"]) == len(h["spark_dates"]) and h["spark_dates"][-1] == h["date"]
+    assert len(out["ff"]["spark"]) == len(days)                     # daily: every day of the last two years
 
 
 def test_market_page_shows_economy_and_global_markets(demo_data):
@@ -1190,3 +1226,139 @@ def test_growth_value_page_without_data(tmp_path, monkeypatch):
     from streamlit.testing.v1 import AppTest
     page = AppTest.from_file(str(ROOT / "modules" / "growth_value" / "page.py"), default_timeout=60).run()
     assert not page.exception and page.info
+
+
+def _fake_sentiq(tmp_path, monkeypatch):
+    """Synthetic SentIQ output in the shape scripts/publish_news_to_hub.py writes."""
+    monkeypatch.setenv("HUB_DATA_DIR", str(tmp_path))
+    from core import store
+    now = pd.Timestamp.now(tz="UTC").floor("min")
+    rows = []
+    for k in range(40):
+        t = now - pd.Timedelta(hours=6 * k)
+        rows.append({
+            "item_id": f"i{k}", "source": "transcripts" if k % 7 == 0 else "edgar",
+            "doc": "Earnings call" if k % 7 == 0 else "8-K", "ticker": ["AAA", "BBB", "CCC"][k % 3], "cik": k % 3,
+            "company": ["Alpha", "Beta", "Gamma"][k % 3], "group": ["S&P 500", "S&P 400", "S&P 600"][k % 3],
+            "sector": "Industrials", "items": "2.02,9.01", "title": "8-K", "url": "https://www.sec.gov/x",
+            "published_at": t, "first_seen_at": t, "tradable_at": t, "ingest_mode": "live", "scored_at": t,
+            "fades_by": t + pd.Timedelta(days=2) if k % 4 < 2 else pd.NaT,
+            "date": t.tz_convert("America/New_York").normalize().tz_localize(None),
+            "relevance": "primary", "event_type": ["earnings", "guidance", "other", "m&a"][k % 4],
+            "sentiment": (k % 9 - 4) / 5, "confidence": 0.8, "materiality": "high",
+            "surprise": 0.3 if k % 5 == 0 else None, "novelty": "new", "rationale": "Beat and raised."})
+    f = pd.DataFrame(rows)
+    store.save_frame("sentiq", "filings", f)
+    d = f.groupby(["date", "group", "doc", "event_type"]).agg(n=("item_id", "size"),
+                                                             mean_sentiment=("sentiment", "mean")).reset_index()
+    store.save_frame("sentiq", "daily", d)
+    months = pd.date_range(end=now.tz_localize(None).normalize(), periods=6, freq="MS")
+    store.save_frame("sentiq", "tone_monthly", pd.DataFrame({
+        "month": months.date, "yoy": [0.1, -0.05, None, 0.02, 0.0, -0.01], "n_pairs": [50, 40, 3, 60, 55, 12],
+        "raw": 0.4, "n": 60}))
+    store.save_json("sentiq", "health", {
+        "as_of": now.isoformat(), "problems": [], "cycles_24h": 3, "cycles_failed_24h": 0,
+        "cycle_minutes_median": 0.6, "cycle_minutes_max": 12.0, "items_written_24h": 5,
+        "sources": {"edgar": {"last_poll_ok_at": now.isoformat(), "open_alerts": {}}},
+        "cycles": [{"started_at": now.isoformat(), "minutes": 0.6, "written": 1, "status": "ok"}],
+        "alerts_7d": [{"raised_at": now.isoformat(), "source": "edgar", "kind": "stalled", "message": "x"}],
+        "scoring_unresolved_7d": 2, "scoring_last_error_at": now.isoformat(),
+        "spend_month_usd": 1.5, "spend_30d_usd": 4.0})
+    store.save_frame("sentiq", "research", pd.DataFrame(
+        [("1", "2026-10-11", "q", "IC +0.03", "nominal pass")], columns=["test", "date", "question", "primary",
+                                                                         "verdict"]))
+    store.save_json("sentiq", "holdout", {"start": "2026-07-01", "model": "m", "hypotheses": [
+        {"id": "H1", "test": "t", "look": "on/after 2027-08-31", "rule": "p < 0.025", "planned_n": 2600,
+         "n_so_far": 944}]})
+    store.save_json("sentiq", "summary", {"as_of": now.isoformat(), "filings": len(f),
+                                          "latest": now.isoformat(), "model": "claude-haiku-5-5"})
+
+
+def test_sentiq_page_renders(tmp_path, monkeypatch):
+    _fake_sentiq(tmp_path, monkeypatch)
+    from streamlit.testing.v1 import AppTest
+    page = AppTest.from_file(str(ROOT / "modules" / "sentiq" / "page.py"), default_timeout=60).run()
+    assert not page.exception, page.exception
+    assert any(m.value == "healthy" for m in page.metric)
+    page.selectbox(key="sq_ticker").set_value("AAA").run()   # company lookup
+    assert not page.exception, page.exception
+
+
+def test_sentiq_page_without_data(tmp_path, monkeypatch):
+    monkeypatch.setenv("HUB_DATA_DIR", str(tmp_path))
+    from streamlit.testing.v1 import AppTest
+    page = AppTest.from_file(str(ROOT / "modules" / "sentiq" / "page.py"), default_timeout=60).run()
+    assert not page.exception
+    assert page.info
+
+
+# ----------------------------------------------------------------- stock & portfolio risk
+def test_risk_calc():
+    import numpy as np
+    from modules.risk import calc
+    rng = np.random.default_rng(3)
+    idx = pd.bdate_range("2022-01-03", periods=800)
+    m = pd.Series(0.01 * rng.standard_normal(len(idx)), index=idx)
+    R = pd.DataFrame({"A": 1.5 * m + 0.002 * rng.standard_normal(len(idx)),
+                      "B": 0.5 * m + 0.002 * rng.standard_normal(len(idx))}, index=idx)
+    ols = calc.ols_beta(R, m, 200)
+    assert ols.at["A", "beta"] == pytest.approx(1.5, abs=0.02) and ols.at["B", "r2"] == pytest.approx(0.25 / 0.29, abs=0.03)
+    assert calc.bsw_beta(R, m, 126)["A"] == pytest.approx(1.5, abs=0.02)
+    # one huge jump moves plain OLS but barely the slope-winsorized beta
+    R2 = R.copy()
+    R2.iloc[-5, 0] = 0.5 if m.iloc[-5] > 0 else -0.5
+    assert abs(calc.bsw_beta(R2, m, 126)["A"] - 1.5) < abs(calc.ols_beta(R2, m, 200).at["A", "beta"] - 1.5)
+    # recent days count more: a beta that changes halfway is closer to the new one
+    R3 = R.copy()
+    R3.iloc[400:, 0] = 0.8 * m.iloc[400:]
+    assert calc.bsw_beta(R3, m, 126)["A"] < calc.ols_beta(R3, m, 200).at["A", "beta"]
+    # portfolio: two holdings, known covariance; risk shares add to 1; weights normalize
+    h = calc.normalize_holdings(pd.DataFrame({"ticker": ["a", "B", "a"], "amount": [30.0, 50.0, 20.0]}))
+    assert h.set_index("ticker")["weight"].to_dict() == {"A": 0.5, "B": 0.5}
+    stats = pd.DataFrame({"beta": [1.5, 0.5]}, index=["A", "B"])
+    daily = R.assign(SPY=m)
+    out = calc.portfolio_risk(pd.Series({"A": 0.5, "B": 0.5}), daily, stats, m, 252, 120)
+    assert out["beta"] == pytest.approx(1.0)
+    assert out["positions"]["risk_share"].sum() == pytest.approx(1.0)
+    w = np.array([0.5, 0.5])
+    expect = np.sqrt(w @ (R.iloc[-252:].cov().to_numpy() * 252) @ w)
+    assert out["vol"] == pytest.approx(expect)
+    assert out["positions"].at["A", "risk_share"] > 0.5       # the high-beta holding carries more of the risk
+    # VaR / ES and drawdown episodes
+    var, es = calc.hist_var_es(pd.Series(np.linspace(-0.05, 0.05, 1001)), 0.99)
+    assert var == pytest.approx(0.049, abs=1e-3) and es > var
+    px = pd.Series([100, 110, 90, 95, 120, 130, 100, 131], index=pd.bdate_range("2024-01-01", periods=8), dtype=float)
+    eps = calc.drawdown_episodes(px, 3, 0.05)
+    assert [round(d, 3) for *_, d in eps] == [-0.182, -0.231]
+    # French daily file
+    text = "header\n\n  title\n,Mkt-RF,SMB,RF\n20260102,   1.00,  -0.50,   0.01\n20260105,  -2.00,   0.25,   0.01\n\nCopyright\n"
+    f = calc.parse_french_daily(text)
+    assert f.loc["2026-01-05", "Mkt-RF"] == pytest.approx(-0.02) and list(f.columns) == ["Mkt-RF", "SMB", "RF"]
+
+
+def test_risk_job_and_page(demo_data):
+    from streamlit.testing.v1 import AppTest
+    from core import store
+    from modules.risk import job
+    store.save_frame("risk", "holdings", pd.DataFrame({"ticker": ["SPY", "NEWCO", "CASH"], "amount": [50.0, 30.0, 20.0],
+                                                       "mode": "Percent"}))
+    s = job.run(demo=True, log=lambda *a: None)
+    t = store.load_frame("risk", "stocks").set_index("ticker")
+    assert s["added"] == ["NEWCO"] and t.at["NEWCO", "kind"] == "added"       # CASH is not downloaded
+    assert t.at["SPY", "beta"] == pytest.approx(1.0, abs=1e-6)
+    assert t["beta"].notna().sum() > 100 and t["vol"].gt(0).all()
+    assert {"f_Mkt-RF", "f_Mom", "factor_r2"} <= set(t.columns)
+    page = AppTest.from_file(str(ROOT / "modules" / "risk" / "page.py"), default_timeout=90).run()
+    assert not page.exception, page.exception
+    labels = [m.label for m in page.metric]
+    assert "Beta to S&P 500" in labels and "Risk from the market" in labels
+    text = " ".join(m.value for m in page.markdown)
+    assert "slope-winsorized" in text
+
+
+def test_risk_page_without_data(tmp_path, monkeypatch):
+    monkeypatch.setenv("HUB_DATA_DIR", str(tmp_path))
+    from streamlit.testing.v1 import AppTest
+    page = AppTest.from_file(str(ROOT / "modules" / "risk" / "page.py"), default_timeout=60).run()
+    assert not page.exception
+    assert page.info
