@@ -81,6 +81,13 @@ def generate(seed: int = 7) -> dict:
                      "PCEPILFE": 0.0018}.get(sid, 0.0)
             fred[sid] = pd.Series(_walk(rng, len(idx), level, vol, kind, drift), index=idx, name=sid)
     fred["DFEDTARU"] = fred["DFEDTARL"] + 0.25
+    # funding rates: EFFR inside the target range, IORB at its top less 10 bp, SOFR around EFFR with month-end spikes
+    lo = fred["DFEDTARL"]
+    effr = (lo + 0.08).rename("EFFR")
+    spike = pd.Series((lo.index + pd.offsets.BDay(1)).month != lo.index.month, index=lo.index)  # last session of a month
+    sofr = effr + rng.normal(0, 0.02, len(lo)) + spike * 0.06
+    fred.update({"EFFR": effr, "SOFR": sofr.rename("SOFR"), "SOFR99": (sofr + 0.08).rename("SOFR99"),
+                 "IOER": (lo + 0.15).loc[:"2021-07-28"].rename("IOER"), "IORB": (lo + 0.15).loc["2021-07-29":].rename("IORB")})
     # GDPNow: actual growth plus an error, one quarter ahead of the GDP report (the latest quarter isn't out yet)
     saar = ((fred["GDPC1"] / fred["GDPC1"].shift(1)) ** 4 - 1) * 100
     fred["GDPNOW"] = (saar + rng.normal(0, 1.2, len(saar))).dropna().rename("GDPNOW")

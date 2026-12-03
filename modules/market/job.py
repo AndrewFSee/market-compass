@@ -393,6 +393,9 @@ def build(inputs: dict, log=print) -> dict:
     info = pd.DataFrame(cfg.GLOBAL_MARKETS, columns=["ticker", "name", "group", "region"]).set_index("ticker")
     global_markets = info.join(ind.market_snapshot(glob, cfg.GLOBAL_SPARK_WEEKS), how="inner").reset_index()
     headline = {"items": ind.headline_econ(fred, cfg.HEADLINE_ECON, cfg.HEADLINE_SPARK)}
+    funding, funding_now = ind.funding_spreads(fred, cfg.FUNDING, cfg.FUNDING_START, cfg.FUNDING_SMOOTH,
+                                               cfg.FUNDING_CHANGE)
+    funding_out = {"funding": funding, "funding_summary": {**funding_now, "test": cfg.FUNDING_TEST}} if len(funding) else {}
 
     log("Computing returns...")
     etf_returns = ind.period_returns(etf.drop(columns=[cfg.VIX], errors="ignore"), cfg.TIMEFRAMES)
@@ -418,7 +421,7 @@ def build(inputs: dict, log=print) -> dict:
     return {"gauges": gauges, "gauge_history": history, "econ_history": econ_history, "long_history": long_history,
             "breadth": breadth, "etf_returns": etf_returns, "constituents_perf": cons_perf, **closes,
             "rotation_path": rotation_path, "rotation_now": rotation_now, "rotation_stats": rotation_stats,
-            "global_markets": global_markets, "headline_econ": headline, **extras, "meta": meta}
+            "global_markets": global_markets, "headline_econ": headline, **funding_out, **extras, "meta": meta}
 
 
 def save(outputs: dict) -> None:

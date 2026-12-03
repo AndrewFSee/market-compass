@@ -1034,6 +1034,24 @@ def test_market_page_shows_economy_and_global_markets(demo_data):
     heads = [h.value for h in page.subheader]
     assert "Economy at a glance" in heads and "Global markets" in heads
     assert any(m.label.startswith("Core CPI, y/y") for m in page.metric)
+    assert "Funding stress (SOFR)" in heads and any(m.label.startswith("SOFR − IORB") for m in page.metric)
+
+
+def test_funding_spreads():
+    from modules.market import indicators as ind
+    days = pd.bdate_range("2021-07-01", "2021-09-30")
+    sofr = pd.Series(0.05, index=days)
+    sofr[days[-1]] = 0.25                                               # quarter-end spike
+    fred = {"S": sofr, "E": pd.Series(0.08, index=days[::2]),          # EFFR on alternate days: carried forward
+            "IOER": pd.Series(0.15, index=days[days <= "2021-07-28"]), "IORB": pd.Series(0.15, index=days[days >= "2021-07-29"])}
+    df, s = ind.funding_spreads(fred, {"sofr": "S", "effr": "E", "ioer": "IOER", "iorb": "IORB"}, smooth=5, change=20)
+    assert df["sofr_effr"].iloc[0] == pytest.approx(-3) and df["sofr_ior"].iloc[0] == pytest.approx(-10)
+    assert df["ior"].notna().all() and df["effr"].notna().all()
+    assert s["sofr_effr"]["value"] == pytest.approx(17) and s["sofr_effr_med"]["value"] == pytest.approx(-3)
+    assert s["sofr_effr"]["pctile"] == pytest.approx((len(df) - 1) / len(df) * 100)
+    assert df["month_end"].sum() == 3 and s["month_end_premium"] == pytest.approx(20 / 3)
+    empty, nothing = ind.funding_spreads({}, {"sofr": "S", "effr": "E"})
+    assert empty.empty and nothing == {}
 
 
 def _fake_buybacks(store):
