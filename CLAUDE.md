@@ -364,6 +364,13 @@ Publishers are thin: they call the project's own validated functions, never re-i
   percentile or rescaled composite predicts SPY: looser band -> higher next 1m / 3m return NW t 1.1 / 1.3 at +/-20,
   at most 1.6; rank IC +0.09-0.10 (238 months, ~+0.08 both halves). Tight months were followed by more vol (20 vs
   15%) and deeper 1-month drawdowns (-4 vs -2.4%), but beyond last month's vol the gauge adds nothing (t -1.0).
+  Z-score window, tested 2026-12-03 (scratch `liq_windows.py`, 2005-11..2026-12, reading 5 sessions late): left at 3
+  years. On 2026-12-02 the 3-year window put the real yield, dollar and HY spread at their 93-98th percentile (the
+  last 3 years were calm), reading -40.7 vs -16.9 / -26.3 / -19.9 on 5-year / 10-year / expanding windows. None
+  predicts SPY: NW t next 1m / 3m 1.3 / 1.4 (3y), 0.7 / 1.0 (5y), 0.4 / 0.8 (10y), 0.0 / 0.0 (expanding), weaker the
+  longer the window; tight vs loose vol and drawdowns alike on every window, nothing beyond trailing vol (|t| < 0.7).
+  An expanding window has sd 11 and is skewed (20th / 80th percentile -4 / +15, below -20 2% of sessions), so it would
+  need new bands. The IG spread input (credit project) starts 2023-12, so that factor only began scoring in late 2026.
   Economic: sd 27, +/-35 gives 10 / 83 / 7% (1954-2026), so it was left at +/-35. Against French market returns
   1954-2026 (lag 1 month; stored history uses revised data and full-sample GDP weights): rank IC next 3m -0.03, 12m
   -0.10 (t -0.8), ~0 both halves. CONTRACTING was followed by lower 3m returns (1.0 vs 3.2%), higher vol (19 vs 13%)
