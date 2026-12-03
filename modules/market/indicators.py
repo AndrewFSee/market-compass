@@ -729,7 +729,33 @@ def headline_series(fred: dict, spec: dict) -> pd.Series | None:
         s = s.diff()
     elif kind == "saar":
         s = ((s / s.shift(1)) ** 4 - 1) * 100
+    # "nowcast": the first series as published (an annualized growth estimate), the second is the
+    # GDP level it is compared with (see headline_econ)
     return s.dropna()
+
+
+def gdp_saar(level: pd.Series) -> pd.Series:
+    return (((level / level.shift(1)) ** 4 - 1) * 100).dropna()
+
+
+def _nowcast_vs_actual(nowcast: pd.Series, actual: pd.Series, line: pd.Series) -> dict:
+    """Compare the latest nowcast with the last reported quarter before it, and score the past
+    nowcasts against GDP as reported today (revised, not the first estimate)."""
+    d = nowcast.index[-1]
+    before = actual[actual.index < d]
+    out = {"prior": None, "change": None, "prior_label": None}
+    if len(before):
+        q = before.index[-1]
+        out.update(prior=float(before.iloc[-1]), change=float(nowcast.iloc[-1] - before.iloc[-1]),
+                   prior_label=f"Q{q.quarter} {q.year} actual")
+    both = pd.concat([nowcast.rename("nowcast"), actual.rename("actual")], axis=1, sort=True).dropna()
+    if len(both):
+        err = (both["nowcast"] - both["actual"]).abs()
+        out["track"] = {"mae": float(err.mean()), "mae_ex_2020": float(err[both.index.year != 2020].mean()),
+                        "n": int(len(both)), "start": both.index[0].strftime("%Y-%m-%d"),
+                        "corr": float(both["nowcast"].corr(both["actual"])) if len(both) > 2 else None}
+    out["compare"] = [None if pd.isna(x) else round(float(x), 4) for x in actual.reindex(line.index)]
+    return out
 
 
 def headline_econ(fred: dict, specs: list[dict], spark: int = 24) -> list[dict]:
@@ -765,5 +791,7 @@ def headline_econ(fred: dict, specs: list[dict], spark: int = 24) -> list[dict]:
         if spec["kind"] == "range":
             lo = _clean_series(fred.get(spec["series"][0]))
             item["low"] = float(lo.loc[:d].iloc[-1]) if lo is not None and len(lo.loc[:d]) else None
+        if spec["kind"] == "nowcast":
+            item.update(_nowcast_vs_actual(s, gdp_saar(_clean_series(fred.get(spec["series"][1]))), line))
         out.append(item)
     return out

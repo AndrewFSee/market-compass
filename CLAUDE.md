@@ -93,9 +93,12 @@ scores.
   `GLOBAL_PERIOD` 2y download) -> `ind.market_snapshot` -> `global_markets` (returns 1D/1W/MTD/YTD/1Y on
   adjusted closes, 52-wk range position, vs 50/200-day, 200-day slope, RSI-14, weekly sparkline).
   `HEADLINE_ECON` (fed funds target range, 10Y, 10Y-2Y, unemployment, payrolls change, CPI/core CPI/
-  core PCE y/y, real GDP q/q SAAR) -> `ind.headline_econ` -> `headline_econ.json`; daily series compare
-  with a month earlier, others with the prior release; the page takes each next release date from
-  TickerLake's `events/calendar` (`release` key).
+  core PCE y/y, real GDP q/q SAAR, Atlanta Fed GDPNow for the quarter under way) -> `ind.headline_econ` ->
+  `headline_econ.json`; daily series compare with a month earlier, others with the prior release, the nowcast
+  with the last reported quarter (plus its track record vs GDP as revised: since 2011 mean miss 1.4 pts, 61
+  quarters); the page takes each next release date from TickerLake's `events/calendar` (`release` key).
+  GDPNow is coincident, so it stays out of the economic gauge (leading indicators; GDP only sets its weights,
+  and one revised quarter moves the gauge ~0.01).
 - `core.store` retries `os.replace` on PermissionError: on Windows a reader (the running hub)
   briefly blocks replacing a file, which once failed a market run.
 

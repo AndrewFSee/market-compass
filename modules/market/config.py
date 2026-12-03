@@ -235,6 +235,11 @@ HEADLINE_ECON = [
      "release": "pce", "up_is_good": False},
     {"key": "gdp", "label": "Real GDP, q/q annualized", "series": ["GDPC1"], "kind": "saar", "unit": "%",
      "release": "gdp"},
+    # Atlanta Fed GDPNow for the quarter under way (FRED keeps one value per quarter: the latest estimate,
+    # final once the first GDP report is out), compared with the last reported quarter. Coincident, so it
+    # stays out of the economic gauge, which is built from leading indicators.
+    {"key": "gdp_nowcast", "label": "GDP nowcast (GDPNow)", "series": ["GDPNOW", "GDPC1"], "kind": "nowcast",
+     "unit": "%", "release": "gdp"},
 ]
 HEADLINE_SPARK = 24         # releases kept per monthly / quarterly tile chart (daily series: last 2 years)
 
