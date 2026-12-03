@@ -99,6 +99,19 @@ scores.
   quarters); the page takes each next release date from TickerLake's `events/calendar` (`release` key).
   GDPNow is coincident, so it stays out of the economic gauge (leading indicators; GDP only sets its weights,
   and one revised quarter moves the gauge ~0.01).
+- Funding stress (added 2026-12-03; descriptive, no gauge uses it): `FUNDING` (FRED SOFR, EFFR, IORB / IOER before
+  2021-07-29, SOFR99) -> `ind.funding_spreads` -> `funding` (daily since 2018-04, spreads in bp, 5-session medians,
+  month-end flag) + `funding_summary.json`; page section "Funding stress (SOFR)" between the gauge table and the
+  economy tiles. Month-ends lift SOFR - EFFR ~5 bp on their own, hence the medians. Measured 2026-12-03 (scratch
+  `sofr_test.py`, numbers in `config.FUNDING_TEST`, which the page states): the spread's level predicts neither SPY's next
+  month nor its drawdown (t -0.6 / -0.2); a 20-session rise came before deeper next-month drawdowns (~0.1% per bp,
+  t -2.3, -2.2 beyond VIX and 21-day vol; SOFR - IORB t -2.5) but only in 2018-21 (t -2.1), not since 2022 (t -0.8);
+  nothing for 3-month returns. On 2026-12-02 both spreads (+10 / +9 bp) were above 98% of days since 2018.
+  A liquidity recipe built on this spread (20%), reserve and balance-sheet levels, an IG spread (Baa-10Y as proxy) and
+  65-day vol / 130-day trend of the dollar and the 10Y, z-scored on 3 years, rebuilt 2009-2026 (scratch
+  `liq_theirs_test.py`): corr 0.44 with ours; neither predicts SPY's next 1m / 3m (|t| < 0.7, both halves); the funding
+  spread barely changes it (corr 0.96 with and without); beyond VIX and 21-day vol its low readings came before more
+  next-month vol (t -1.8; 2009-17 0.0, 2018- -1.9), ours -0.9.
 - `core.store` retries `os.replace` on PermissionError: on Windows a reader (the running hub)
   briefly blocks replacing a file, which once failed a market run.
 

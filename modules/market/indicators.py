@@ -734,6 +734,54 @@ def headline_series(fred: dict, spec: dict) -> pd.Series | None:
     return s.dropna()
 
 
+def funding_spreads(fred: dict, ids: dict, start=None, smooth: int = 5, change: int = 20) -> tuple[pd.DataFrame, dict]:
+    """SOFR against fed funds and the rate on reserves, in basis points, on the days SOFR is published.
+
+    Returns the daily table (rates, spreads, `smooth`-session medians, month-end flag) and a summary
+    of the latest reading with its `change`-session move and its percentile since `start`."""
+    sofr = _clean_series(fred.get(ids["sofr"]))
+    effr = _clean_series(fred.get(ids["effr"]))
+    if sofr is None or effr is None:
+        return pd.DataFrame(), {}
+    parts = [p for p in (_clean_series(fred.get(ids.get("ioer"))), _clean_series(fred.get(ids.get("iorb")))) if p is not None]
+    ior = None
+    if parts:
+        ior = pd.concat(parts).sort_index()
+        ior = ior[~ior.index.duplicated(keep="last")]   # IORB wins where both exist
+    if start is not None:
+        sofr = sofr.loc[start:]
+    idx = sofr.index
+    df = pd.DataFrame({"sofr": sofr, "effr": effr.reindex(idx.union(effr.index)).ffill(limit=3).reindex(idx)})
+    if ior is not None:
+        df["ior"] = ior.reindex(idx.union(ior.index)).ffill(limit=10).reindex(idx)
+    p99 = _clean_series(fred.get(ids.get("sofr99")))
+    if p99 is not None:
+        df["sofr99"] = p99.reindex(idx)
+    df["sofr_effr"] = (df["sofr"] - df["effr"]) * 100
+    df["sofr_effr_med"] = df["sofr_effr"].rolling(smooth, min_periods=smooth).median()
+    if "ior" in df:
+        df["sofr_ior"] = (df["sofr"] - df["ior"]) * 100
+        df["sofr_ior_med"] = df["sofr_ior"].rolling(smooth, min_periods=smooth).median()
+    days = idx.to_series()
+    df["month_end"] = (days.groupby(idx.to_period("M")).transform("max") == days).to_numpy()
+    df.index.name = "date"
+
+    def latest(col):
+        s = df[col].dropna() if col in df else pd.Series(dtype=float)
+        if s.empty:
+            return None
+        return {"value": float(s.iloc[-1]), "date": s.index[-1].strftime("%Y-%m-%d"),
+                "change": float(s.iloc[-1] - s.iloc[-1 - change]) if len(s) > change else None,
+                "pctile": float((s < s.iloc[-1]).mean() * 100)}
+
+    summary = {"sofr_effr": latest("sofr_effr"), "sofr_effr_med": latest("sofr_effr_med"),
+               "sofr_ior": latest("sofr_ior"), "sofr_ior_med": latest("sofr_ior_med"),
+               "sofr": float(df["sofr"].iloc[-1]), "as_of": idx[-1].strftime("%Y-%m-%d"),
+               "month_end_premium": float(df.loc[df["month_end"], "sofr_effr"].mean() - df.loc[~df["month_end"], "sofr_effr"].mean()),
+               "start": idx[0].strftime("%Y-%m-%d"), "smooth": smooth, "change_sessions": change}
+    return df, summary
+
+
 def gdp_saar(level: pd.Series) -> pd.Series:
     return (((level / level.shift(1)) ** 4 - 1) * 100).dropna()
 

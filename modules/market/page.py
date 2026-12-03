@@ -200,6 +200,62 @@ if links:
                      "so it flatters the gauge.")
         st.caption(note)
 
+# ================================================================= funding stress
+FUNDING_COLORS = {"sofr_effr_med": "#5B8DEF", "sofr_ior_med": ui.PALETTE["amber"]}   # blue / amber (CVD-safe pair)
+FUNDING_NAMES = {"sofr_effr_med": "SOFR − fed funds", "sofr_ior_med": "SOFR − rate on reserves (IORB)"}
+
+
+def funding_figure(fd: pd.DataFrame) -> go.Figure:
+    fig = go.Figure()
+    for col, name in FUNDING_NAMES.items():
+        if col in fd:
+            raw = fd[col.replace("_med", "")]
+            fig.add_trace(go.Scatter(x=fd.index, y=fd[col], mode="lines", name=name, customdata=raw,
+                                     line={"width": 2, "color": FUNDING_COLORS[col]},
+                                     hovertemplate="%{y:+.0f} bp (that day %{customdata:+.0f})<extra>" + name + "</extra>"))
+    fig.add_hline(y=0, line={"width": 1, "color": ui.PALETTE["grey"], "dash": "dot"}, opacity=0.6)
+    fig.update_layout(height=280, margin={"l": 0, "r": 0, "t": 4, "b": 0}, hovermode="x unified",
+                      legend={"orientation": "h", "y": 1.08, "x": 0}, yaxis={"title": {"text": "bp", "font": {"size": 11}}})
+    return fig
+
+
+fs, fd = load("funding_summary", "json"), load("funding")
+if fs and fd is not None and len(fd):
+    st.subheader("Funding stress (SOFR)")
+    with st.container(border=True):
+        fd = fd.set_index("date") if "date" in fd else fd
+        fd.index = pd.to_datetime(fd.index)
+        n = fs.get("change_sessions", cfg.FUNDING_CHANGE)
+        cols = st.columns(3)
+        for col, key, label in ((cols[0], "sofr_effr", "SOFR − fed funds"), (cols[1], "sofr_ior", "SOFR − IORB")):
+            x, med = fs.get(key), fs.get(key + "_med")
+            if not x:
+                continue
+            delta = None if not med or med.get("change") is None else f"{med['change']:+.0f} bp over {n} sessions (median)"
+            col.metric(f"{label} · {pd.Timestamp(x['date']):%b %d}", f"{x['value']:+.0f} bp", delta=delta,
+                       delta_color="inverse",
+                       help=(f"{fs.get('smooth', 5)}-session median {med['value']:+.0f} bp, higher than "
+                             f"{med['pctile']:.0f}% of days since {fs['start'][:4]}." if med else None))
+        cols[2].metric(f"SOFR · {pd.Timestamp(fs['as_of']):%b %d}", f"{fs['sofr']:.2f}%")
+        span = ui.choice("Period", ["1 year", "3 years", f"Since {fs['start'][:4]}"], key="funding_span")
+        if span != f"Since {fs['start'][:4]}":
+            fd = fd[fd.index >= fd.index.max() - pd.DateOffset(years=int(span[0]))]
+        ui.chart(funding_figure(fd), key="funding_chart")
+        t = fs.get("test") or {}
+        text = ("SOFR is the overnight rate on Treasury-backed repo. When it trades above fed funds and above the rate "
+                "the Fed pays banks on reserves, cash is scarce in repo, as when reserves stopped being ample in "
+                f"September 2019. Month-ends lift SOFR on their own (about {fs.get('month_end_premium', 0):+.0f} bp vs "
+                f"other days), so the lines are {fs.get('smooth', 5)}-session medians.")
+        if t:
+            text += (f" Tested since {t['start']} against the S&P 500's next month: the spread's level predicted neither "
+                     f"returns nor drawdowns (t {t['level_ret_t']:+.1f} / {t['level_dd_t']:+.1f}). A fast rise did come "
+                     f"before somewhat deeper drawdowns, about {abs(t['jump_dd_pct_per_bp']):.1f}% more per bp of "
+                     f"{n}-session rise (t {t['jump_dd_t']:+.1f}, {t['jump_dd_t_beyond_vol']:+.1f} after allowing for "
+                     f"VIX and recent volatility), but only in 2018-21 (t {t['jump_dd_t_2018_21']:+.1f}); since 2022 "
+                     f"t {t['jump_dd_t_2022_']:+.1f}. It said nothing about 3-month returns. Few stress episodes, so "
+                     "treat it as a warning light, not a timing signal.")
+        st.caption(text)
+
 # ================================================================= headline economy
 def headline_value(item: dict) -> str:
     v, unit = item["value"], item["unit"]

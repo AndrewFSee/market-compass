@@ -298,6 +298,25 @@ GDP_SERIES = "GDPC1"
 ECON_LEAD_MONTHS = 6
 ECON_COVERAGE_THRESHOLD = 0.75  # share of indicators reported before a month counts as "final"
 
+# Funding stress (descriptive; no gauge uses it): SOFR, the overnight Treasury repo rate, against the effective
+# fed funds rate and the rate the Fed pays on reserves (IORB, IOER before 2021-07-29). SOFR above both = cash is
+# scarce in repo, as when reserves stop being ample (Sep 2019). Month-ends spike on their own (SOFR - EFFR ~5 bp
+# higher than on other days), so the page reads a 5-session median.
+FUNDING = {"sofr": "SOFR", "effr": "EFFR", "iorb": "IORB", "ioer": "IOER", "sofr99": "SOFR99"}
+FUNDING_START = "2018-04-02"
+FUNDING_SMOOTH = 5            # sessions in the median
+FUNDING_CHANGE = 20           # sessions for "change"
+# Measured 2026-12-03 (scratch sofr_test.py; daily 2018-04..2026-12, NW t, SPY, next 21 sessions); the page states it.
+FUNDING_TEST = {
+    "run": "2026-12-03", "start": "2018-04",
+    "level_ret_t": -0.6, "level_dd_t": -0.2,          # SOFR - EFFR level: next-month return / drawdown
+    "jump_dd_pct_per_bp": -0.10, "jump_dd_t": -2.3,   # 20-session rise -> deeper next-month drawdown
+    "jump_dd_t_beyond_vol": -2.2,                     # with trailing 21-day vol and VIX in the regression
+    "jump_dd_t_2018_21": -2.1, "jump_dd_t_2022_": -0.8,
+    "ior_jump_dd_t": -2.5,                            # same with SOFR - IORB
+    "jump_ret3m_t": -0.2,
+}
+
 
 def all_fred_ids() -> list[str]:
     ids = [HY_OAS, IG_OAS, GDP_SERIES, *NETLIQ_PARTS]
@@ -305,6 +324,7 @@ def all_fred_ids() -> list[str]:
     ids += [e["id"] for e in ECON_INDICATORS]
     ids += [c["driver"] for c in CROSS_ASSET if c["kind"] == "fred"]
     ids += [sid for h in HEADLINE_ECON for sid in h["series"]]
+    ids += list(FUNDING.values())
     return list(dict.fromkeys(ids))
 
 
