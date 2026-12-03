@@ -1011,6 +1011,22 @@ def test_headline_econ_transforms():
     assert len(out["ff"]["spark"]) == len(days)                     # daily: every day of the last two years
 
 
+def test_headline_gdp_nowcast():
+    from modules.market import indicators as ind
+    qs = pd.date_range("2025-01-01", periods=6, freq="QS")          # GDP reported through Q1 2026
+    level = pd.Series([100.0, 101.0, 101.5, 102.0, 103.0, 103.5], index=qs)
+    actual = ((level / level.shift(1)) ** 4 - 1) * 100
+    now = actual.dropna() + 1.0                                       # each nowcast 1 pt too high
+    now.loc[pd.Timestamp("2026-07-01")] = 2.5                         # Q3 2026 under way, not reported
+    out = ind.headline_econ({"NOW": now, "GDP": level},
+                            [{"key": "nc", "series": ["NOW", "GDP"], "kind": "nowcast", "unit": "%"}])[0]
+    assert out["value"] == 2.5 and out["date"] == "2026-07-01" and out["freq"] == "quarterly"
+    assert out["prior"] == pytest.approx(actual.iloc[-1]) and out["prior_label"] == "Q2 2026 actual"
+    assert out["change"] == pytest.approx(2.5 - actual.iloc[-1])
+    assert out["track"]["mae"] == pytest.approx(1.0) and out["track"]["n"] == 5
+    assert len(out["compare"]) == len(out["spark"]) and out["compare"][-1] is None
+
+
 def test_market_page_shows_economy_and_global_markets(demo_data):
     from streamlit.testing.v1 import AppTest
     page = AppTest.from_file(str(ROOT / "modules" / "market" / "page.py"), default_timeout=60).run()

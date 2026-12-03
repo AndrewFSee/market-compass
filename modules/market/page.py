@@ -234,6 +234,12 @@ def headline_chart(item: dict, color: str) -> go.Figure | None:
         x=pd.to_datetime(dates), y=values, mode="lines", line={"width": 1.8, "color": color},
         line_shape="hv" if item["kind"] == "range" else "linear",
         hovertemplate=f"%{{x|{HOVER_DATE.get(item['freq'], '%b %d, %Y')}}}: {fmt}<extra></extra>"))
+    compare = item.get("compare") or []
+    if len(compare) == len(dates) and any(v is not None for v in compare):   # nowcast tile: GDP as reported
+        fig.add_trace(go.Scatter(
+            x=pd.to_datetime(dates), y=compare, mode="lines", connectgaps=False,
+            line={"width": 1.4, "color": ui.PALETTE["grey"], "dash": "dot"},
+            hovertemplate=f"%{{x|{HOVER_DATE.get(item['freq'], '%b %d, %Y')}}} actual: {fmt}<extra></extra>"))
     if unit in ("k", "pts") and min(values) < 0 < max(values):
         fig.add_hline(y=0, line={"width": 1, "color": ui.PALETTE["grey"], "dash": "dot"}, opacity=0.5)
     fig.update_layout(height=130, margin={"l": 0, "r": 0, "t": 4, "b": 0}, showlegend=False,
@@ -260,8 +266,8 @@ else:
     calendar = load_other("events", "calendar")
     cols = st.columns(3)
     for i, h in enumerate(shown):
-        prev = "1 month ago" if h["freq"] == "daily" else ("prior quarter" if h["freq"] == "quarterly"
-                                                          else "prior month")
+        prev = h.get("prior_label") or ("1 month ago" if h["freq"] == "daily" else (
+            "prior quarter" if h["freq"] == "quarterly" else "prior month"))
         digits = 0 if h["unit"] == "k" else (2 if h["freq"] == "daily" or h["unit"] == "pts" else 1)
         unit = "k" if h["unit"] == "k" else " pts"  # changes in a rate are percentage points
         delta = None if h.get("change") is None else f"{h['change']:+,.{digits}f}{unit} vs {prev}"
@@ -272,18 +278,29 @@ else:
             delta = f"unchanged vs {prev}"
         line_color = ui.PALETTE["grey"] if color == "off" else (ui.PALETTE["teal"] if (color == "normal") == (
             (h.get("change") or 0) > 0) else ui.PALETTE["red"])
+        help_text = ((f"Next release {nxt:%a %b %d}" if nxt is not None else "No release date in the calendar")
+                     + f". FRED {h['kind']} of the latest {h['freq']} figure.")
+        if h["kind"] == "nowcast":
+            tr = h.get("track") or {}
+            help_text = ("Atlanta Fed GDPNow: model estimate of real GDP growth (annualized) for the quarter "
+                         "under way, updated several times a month as data come in. The change is against the "
+                         "last reported quarter. "
+                         + (f"Since {tr['start'][:4]}, its final estimate for each quarter missed GDP as reported "
+                            f"today by {tr['mae']:.1f} pts on average ({tr['mae_ex_2020']:.1f} without 2020; "
+                            f"{tr['n']} quarters). " if tr else "")
+                         + "The dotted line is GDP as reported. "
+                         + (f"Next GDP report {nxt:%a %b %d}." if nxt is not None else ""))
         with cols[i % 3], st.container(border=True):
             st.metric(f"{h['label']} · {headline_period(h)}", headline_value(h), delta=delta, delta_color=color,
-                      delta_arrow="off" if flat else "auto",
-                      help=(f"Next release {nxt:%a %b %d}" if nxt is not None else "No release date in the calendar")
-                      + f". FRED {h['kind']} of the latest {h['freq']} figure.")
+                      delta_arrow="off" if flat else "auto", help=help_text)
             fig = headline_chart(h, line_color)
             if fig is not None:
                 ui.chart(fig, key=f"headline_{h['key']}")
             elif h.get("spark"):
                 st.line_chart(h["spark"], height=130)   # data published before the charts had dates
     st.caption("Latest published figures from FRED (CPI and PCE are year-over-year; GDP is the latest quarter's "
-               "growth at an annual rate; payrolls are the monthly change). Hover a tile's ? for its next release "
+               "growth at an annual rate; the nowcast is the Atlanta Fed's GDPNow estimate for the quarter under way; payrolls "
+               "are the monthly change). Hover a tile's ? for its next release "
                "date from the Events calendar. Charts show daily series over the last two years and the last 24 "
                "releases of the others; hover a line for its dates.")
 

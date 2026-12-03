@@ -81,6 +81,10 @@ def generate(seed: int = 7) -> dict:
                      "PCEPILFE": 0.0018}.get(sid, 0.0)
             fred[sid] = pd.Series(_walk(rng, len(idx), level, vol, kind, drift), index=idx, name=sid)
     fred["DFEDTARU"] = fred["DFEDTARL"] + 0.25
+    # GDPNow: actual growth plus an error, one quarter ahead of the GDP report (the latest quarter isn't out yet)
+    saar = ((fred["GDPC1"] / fred["GDPC1"].shift(1)) ** 4 - 1) * 100
+    fred["GDPNOW"] = (saar + rng.normal(0, 1.2, len(saar))).dropna().rename("GDPNOW")
+    fred["GDPC1"] = fred["GDPC1"].iloc[:-1]
     # leave a few late reporters out of the last month so the coverage logic is exercised
     for sid in ("NEWORDER", "ACOGNO", "DGORDER", "TOTALSA", "M2REAL"):
         fred[sid] = fred[sid].iloc[:-1]
