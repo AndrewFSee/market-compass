@@ -84,6 +84,16 @@ scores.
   SPY, base -0.04; slopes +0.005..+0.021 per z, |t| < 1, ~0 both halves) or makes stretched sectors
   revert more. Only link: high correlation -> wider dispersion next month (t -3.0). The page caption
   states this; the old "rotation matters most" claim was removed.
+  Retested 2026-12-04 with a closer copy of a commercial 21-component sector score (scratch `disp/sv21.py`,
+  `sv21_test.py`; not in the job): 20/50 and 50/200 SMA crosses, MACD signal cross, RSI-14, Williams %R-36
+  (crossovers within 5 / 20 days and 3 / 10-day changes as half-weight momentum terms), price beyond the
+  20/50/200-day SMA by 2.5/4/5%; sum / 13.5, on price and on ETF/SPY; dispersion = mean |sector - SPY| absolute
+  score + mean |relative score|. The replica was checked against that service's own readings (kept in git-ignored
+  `data/simplevisor/`). 12 sector SPDRs incl. XTN, 1999-2026, 339 non-overlapping 20-session periods, enter at
+  the next close: relative-score rank IC vs next excess return -0.010 (t -0.5, ~0 both halves); top 3 minus
+  bottom 3 -0.20% (t -1.0); leader / improving / weakening / lagging quadrants all within +/-0.5% (|t| < 1.8);
+  relative score > 0.3 trailed the middle by 0.37% (t -2.0; 1999-2012 t -1.0, 2013- t -1.7), < -0.3 ~0;
+  dispersion (expanding z) vs leadership persistence slope -0.003 (t -0.1).
 - Fund flows (`job.fund_flows`, `FLOW_*`): State Street NAV-history xlsx per sector SPDR (needs
   openpyxl), since 2003-12. Flow = change in shares x NAV; splits (Dec 2025 2-for-1s), each
   fund's first 63 days and days moving >50% of assets (XLRE's 2016 spin-off) are excluded;
