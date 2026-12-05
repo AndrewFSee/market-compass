@@ -145,6 +145,48 @@ def technical(spy, window=504) -> Composite:
     return _percentile_composite(parts, idx, window)
 
 
+def weekly_oversold(daily: pd.DataFrame, rsi_n: int = 14, stoch_n: int = 14, smooth: int = 3,
+                    ma_weeks: int = 34, pct_min_weeks: int = 104) -> pd.Series:
+    """0-100 weekly overbought/oversold composite of an index from its daily high / low / close: the mean of
+    weekly RSI, stochastic %K (raw and smoothed) and the expanding percentile of the close's gap to its
+    `ma_weeks`-week average. Weeks end on Friday; the current week is labelled with its latest date."""
+    wk = pd.DataFrame({"close": daily["close"].resample("W-FRI").last(), "high": daily["high"].resample("W-FRI").max(),
+                       "low": daily["low"].resample("W-FRI").min()}).dropna()
+    last = daily.index[-1]
+    wk = wk.set_axis(wk.index.where(wk.index <= last, last))
+    hh, ll = wk["high"].rolling(stoch_n).max(), wk["low"].rolling(stoch_n).min()
+    k = (wk["close"] - ll) / (hh - ll).replace(0, np.nan) * 100
+    gap = wk["close"] / wk["close"].rolling(ma_weeks).mean() - 1
+    parts = [rsi(wk["close"], rsi_n), k.rolling(smooth).mean(), k, gap.expanding(pct_min_weeks).rank(pct=True) * 100]
+    return pd.concat(parts, axis=1).mean(axis=1, skipna=False).dropna().rename("weekly_oversold")
+
+
+def oversold_episodes(value: pd.Series, close: pd.Series, cut: float, gap_weeks: int = 4,
+                      horizons: dict[str, int] | None = None) -> pd.DataFrame:
+    """Spells with `value` <= `cut` that start after >= `gap_weeks` readings above it. Per spell: start, first
+    and lowest reading, weeks in the zone, and the return of `close` (daily) from the first session after the
+    start over each horizon in sessions (NaN until known)."""
+    horizons = horizons or {"next_4w": 20, "next_13w": 63}
+    rows, last_in, cur = [], None, None
+    for i, (d, v) in enumerate(value.items()):
+        if v <= cut:
+            if last_in is None or i - last_in > gap_weeks:
+                cur = {"start": d, "reading": float(v), "low": float(v), "weeks": 0}
+                rows.append(cur)
+            cur["low"] = min(cur["low"], float(v))
+            cur["weeks"] += 1
+            last_in = i
+    out = pd.DataFrame(rows, columns=["start", "reading", "low", "weeks"])
+    c = close.dropna()
+    for name, n in horizons.items():
+        vals = []
+        for d in out["start"]:
+            p = c.index.searchsorted(d, side="right")      # entry: the first close after the reading
+            vals.append((c.iloc[p + n] / c.iloc[p] - 1) * 100 if p + n < len(c) else np.nan)
+        out[name] = vals
+    return out
+
+
 def liquidity(fred: dict, factors: list[dict], netliq_parts=("WALCL", "WTREGEN", "RRPONTSYD"),
               window=756, min_periods=252) -> Composite:
     """-100..+100. Each factor is z-scored against its trailing ~3 years."""

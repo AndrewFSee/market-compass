@@ -179,6 +179,27 @@ def download_closes(tickers: list[str], period: str = "5y", chunk: int = 100, lo
     return closes
 
 
+def download_ohlc(ticker: str, period: str = "max", log=print) -> pd.DataFrame:
+    """Daily high / low / close of one symbol (unadjusted: meant for indexes)."""
+    yf = _import_yf()
+    try:
+        raw = yf.download(ticker, period=period, auto_adjust=False, progress=False)
+    except Exception as e:  # noqa: BLE001
+        log(f"  {ticker} daily bars failed ({e})")
+        return pd.DataFrame()
+    if raw is None or raw.empty:
+        return pd.DataFrame()
+    if isinstance(raw.columns, pd.MultiIndex):
+        raw.columns = raw.columns.get_level_values(0)
+    out = raw[["High", "Low", "Close"]].rename(columns=str.lower)
+    out.index = pd.to_datetime(out.index)
+    if out.index.tz is not None:
+        out.index = out.index.tz_localize(None)
+    out = out.sort_index().dropna()
+    log(f"  {ticker}: daily bars since {out.index[0]:%Y-%m-%d}, through {out.index[-1]:%Y-%m-%d}")
+    return out
+
+
 def fetch_ssga_history(tickers: list[str], url: str, log=print) -> pd.DataFrame:
     """Daily NAV, shares outstanding and net assets for SPDR funds from State Street's
     NAV-history spreadsheets. Long format: date, ticker, nav, shares, tna."""

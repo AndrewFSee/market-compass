@@ -104,6 +104,13 @@ def generate(seed: int = 7) -> dict:
         shares = 2e8 * np.exp(np.cumsum(rng.normal(0, 0.004, n)))
         ssga.append(pd.DataFrame({"date": days, "ticker": t, "nav": etf[t].to_numpy(), "shares": shares,
                                   "tna": shares * etf[t].to_numpy()}))
-    return {"fred": fred, "etf": etf, "rotation_prices": rotation_prices, "global_prices": global_prices, "ssga": pd.concat(ssga, ignore_index=True),
+    # the index's daily bars for the weekly oversold flag: 30 years, so its expanding percentile has history
+    ldays = pd.bdate_range(end - pd.DateOffset(years=30), end)
+    lret = rng.normal(0.0003, 0.011, len(ldays))
+    lret[-n:] = market                                   # the last five years move with the demo market
+    close = 400 * np.exp(np.cumsum(lret))
+    rng_hl = np.abs(rng.normal(0, 0.006, len(ldays)))
+    index_ohlc = pd.DataFrame({"high": close * (1 + rng_hl), "low": close * (1 - rng_hl), "close": close}, index=ldays)
+    return {"fred": fred, "etf": etf, "index_ohlc": index_ohlc, "rotation_prices": rotation_prices, "global_prices": global_prices, "ssga": pd.concat(ssga, ignore_index=True),
             "constituents": constituents,
             "stocks": stocks, "caps": caps, "missing": [], "demo": True}

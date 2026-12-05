@@ -65,6 +65,7 @@ def fetch_inputs(log=print) -> dict:
     long = sources.download_closes([cfg.BENCHMARK, cfg.VIX], cfg.BENCHMARK_LONG_PERIOD, log=log)
     spy_long = long[cfg.BENCHMARK] if cfg.BENCHMARK in long else None
     vix_long = long[cfg.VIX] if cfg.VIX in long else None
+    index_ohlc = sources.download_ohlc(cfg.WEEKLY_OVERSOLD_INDEX, "max", log=log)
     log("Fetching rotation-map history...")
     rotation = sources.download_closes(cfg.rotation_tickers() + cfg.cross_asset_yahoo(), cfg.ROTATION_PERIOD,
                                        log=log)
@@ -79,7 +80,8 @@ def fetch_inputs(log=print) -> dict:
     caps = _market_caps(cons["yf_symbol"].tolist(), log)
     missing += [t for t in cfg.all_etf_tickers() if t not in etf.columns]
     missing += [t for t in cfg.global_tickers() if t not in glob.columns]
-    return {"fred": fred, "etf": etf, "spy_long": spy_long, "vix_long": vix_long, "rotation_prices": rotation, "ssga": ssga,
+    return {"fred": fred, "etf": etf, "spy_long": spy_long, "vix_long": vix_long, "index_ohlc": index_ohlc,
+            "rotation_prices": rotation, "ssga": ssga,
             "global_prices": glob,
             "constituents": cons, "stocks": stocks, "caps": caps, "missing": missing, "demo": False}
 
@@ -119,6 +121,34 @@ def _summary(key: str, comp: ind.Composite, at=None, weights: dict | None = None
             "date": date.strftime("%Y-%m-%d"), "components": components,
             "trend": ind.changes(s, date, cfg.GAUGE_TREND[key]),
             "vs_spy": {**link, "horizon_label": horizon_label} if link else None}
+
+
+def weekly_oversold(ohlc: pd.DataFrame | None, session: pd.Timestamp) -> tuple[dict | None, pd.DataFrame, pd.DataFrame]:
+    """The weekly oversold flag (config.WEEKLY_OVERSOLD): summary for the technical gauge, the weekly history
+    (completed weeks + the current one) and every past episode with what the S&P did next."""
+    if ohlc is None or ohlc.empty:
+        return None, pd.DataFrame(), pd.DataFrame()
+    p = cfg.WEEKLY_OVERSOLD
+    daily = ohlc.loc[cfg.WEEKLY_OVERSOLD_START:session].dropna()
+    if len(daily) < (p["pct_min_weeks"] + p["ma_weeks"]) * 5:
+        return None, pd.DataFrame(), pd.DataFrame()
+    v = ind.weekly_oversold(daily, p["rsi"], p["stoch"], p["smooth"], p["ma_weeks"], p["pct_min_weeks"])
+    last = daily.index[-1]
+    # the latest week counts once it has ended: a Friday close, or a later week has started (holiday Fridays)
+    partial = v.index[-1] == last and last.weekday() != 4
+    done = v.iloc[:-1] if partial else v
+    eps = ind.oversold_episodes(done, daily["close"], p["cut"], p["gap_weeks"])
+    on = bool(done.iloc[-1] <= p["cut"])
+    summary = {"value": _f(done.iloc[-1]), "week": done.index[-1].strftime("%Y-%m-%d"), "flag": on,
+               "cut": p["cut"], "since": eps["start"].iloc[-1].strftime("%Y-%m-%d") if on and len(eps) else None,
+               "provisional": _f(v.iloc[-1]) if partial else None,
+               "provisional_date": v.index[-1].strftime("%Y-%m-%d") if partial else None,
+               "last_episode": eps["start"].iloc[-1].strftime("%Y-%m-%d") if len(eps) else None,
+               "episodes": int(len(eps)), "history_start": done.index[0].strftime("%Y-%m-%d"),
+               "test": cfg.WEEKLY_OVERSOLD_TEST}
+    hist = pd.DataFrame({"value": v, "close": daily["close"].reindex(v.index), "complete": True})
+    hist.loc[hist.index[-1], "complete"] = not partial
+    return summary, hist.rename_axis("date"), eps
 
 
 def rotation(daily: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame, dict]:
@@ -349,6 +379,9 @@ def build(inputs: dict, log=print) -> dict:
         "economic": _summary("economic", econ, at=econ.extra.get("as_of"), weights=econ.extra.get("weights"),
                              market=spy_monthly),
     }
+    wo, wo_hist, wo_eps = weekly_oversold(inputs.get("index_ohlc"), session)
+    if wo is not None:
+        gauges["technical"]["weekly_oversold"] = wo
     e = gauges["economic"]
     if e["value"] is not None:
         as_of = econ.extra["as_of"]
@@ -421,7 +454,8 @@ def build(inputs: dict, log=print) -> dict:
     return {"gauges": gauges, "gauge_history": history, "econ_history": econ_history, "long_history": long_history,
             "breadth": breadth, "etf_returns": etf_returns, "constituents_perf": cons_perf, **closes,
             "rotation_path": rotation_path, "rotation_now": rotation_now, "rotation_stats": rotation_stats,
-            "global_markets": global_markets, "headline_econ": headline, **funding_out, **extras, "meta": meta}
+            "global_markets": global_markets, "headline_econ": headline, **funding_out, **extras,
+            **({"weekly_oversold": wo_hist, "weekly_oversold_episodes": wo_eps} if wo is not None else {}), "meta": meta}
 
 
 def save(outputs: dict) -> None:
