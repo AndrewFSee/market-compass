@@ -15,6 +15,7 @@ JOBS   - data refresh run by `python run_jobs.py`. Either
                                      works), plus `--demo` when the hub runs with --demo.
 """
 
+import json
 import os
 from pathlib import Path
 
@@ -131,3 +132,15 @@ JOBS = {
     "sentiq": {"cmd": [venv_python(SENTIQ), "scripts/publish_news_to_hub.py"], "cwd": str(SENTIQ), "timeout": 1800},
     "analyst": "modules.analyst.job:run",  # last: reads everything the others published
 }
+
+
+def local_jobs(path: Path | None = None) -> dict:
+    """Private jobs kept out of the repo: <data dir>/local_jobs.json (git-ignored), same shape as JOBS.
+    They run after the registered ones."""
+    path = path or Path(os.environ.get("HUB_DATA_DIR") or Path(__file__).resolve().parent / "data") / "local_jobs.json"
+    if not path.exists():
+        return {}
+    return {name: job for name, job in json.loads(path.read_text(encoding="utf-8")).items() if name not in JOBS}
+
+
+JOBS.update(local_jobs())

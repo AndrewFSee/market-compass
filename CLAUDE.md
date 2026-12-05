@@ -26,6 +26,8 @@ scores.
   `fn(demo=bool, log=callable)`) or `{"cmd": [...], "cwd": ...}` - another project's publish
   script run with **that project's own venv**, so the hub never needs its dependencies. The
   child gets `HUB_DATA_DIR`, the hub on `PYTHONPATH` (`from core import store`) and `--demo`.
+- Private jobs: `<data dir>/local_jobs.json` (git-ignored, same shape as `JOBS`) adds jobs that run after the
+  registered ones (`registry.local_jobs`); a name already in `JOBS` is ignored. Keep their scripts under `data/` too.
 - `run_jobs.py` loads secrets from the git-ignored `.env` (`core/env.py`) and holds
   `data/jobs.lock` so a scheduled and a manual refresh can't overlap.
 - FRED: set `FRED_API_KEY` in `.env`. The keyless `fredgraph.csv` endpoint resets connections

@@ -672,6 +672,16 @@ def test_job_for_missing_project_is_skipped(tmp_path, monkeypatch):
     assert "other skipped" in (tmp_path / "logs" / "jobs.log").read_text(encoding="utf-8")
 
 
+def test_local_jobs_file_adds_private_jobs(tmp_path):
+    """data/local_jobs.json adds jobs after the registered ones but can't replace one."""
+    import json
+    import registry
+    assert registry.local_jobs(tmp_path / "local_jobs.json") == {}
+    p = tmp_path / "local_jobs.json"
+    p.write_text(json.dumps({"mine": {"cmd": ["python", "x.py"], "cwd": "."}, "market": "evil:run"}), encoding="utf-8")
+    assert registry.local_jobs(p) == {"mine": {"cmd": ["python", "x.py"], "cwd": "."}}
+
+
 def test_no_math_escapes_dollars():
     from core import ui
     assert ui.no_math("fell $114bn, TGA rose $122bn") == r"fell \$114bn, TGA rose \$122bn"
