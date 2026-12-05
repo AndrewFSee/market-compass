@@ -83,6 +83,75 @@ def with_spy_figure(h: pd.DataFrame, g: dict, key: str, height: int = 300) -> go
     return fig
 
 
+def _day(d: str | None) -> str:
+    return pd.Timestamp(d).strftime("%b %d, %Y").replace(" 0", " ") if d else ""
+
+
+def weekly_flag_text(wo: dict) -> str:
+    if wo["flag"]:
+        line = (f"**Weekly oversold flag: ON** since the week of {_day(wo['since'])} "
+                f"(weekly reading {wo['value']:.1f}, flag at ≤ {wo['cut']:g})")
+    else:
+        line = f"Weekly oversold flag: off (weekly reading {wo['value']:.1f}, flag at ≤ {wo['cut']:g})"
+    if wo.get("provisional") is not None:
+        line += f"; this week so far {wo['provisional']:.1f}"
+    return line
+
+
+def weekly_flag_figure(h: pd.DataFrame, cut: float, years: int = 5) -> go.Figure:
+    """The weekly composite with the flag's cut-off (one series, so no legend)."""
+    h = h[h.index >= h.index.max() - pd.DateOffset(years=years)]
+    fig = go.Figure(go.Scatter(x=h.index, y=h["value"], mode="lines", line={"width": 2, "color": ui.PALETTE["teal"]},
+                               hovertemplate="%{x|%b %d, %Y}: %{y:.1f}<extra></extra>"))
+    low = h[h["value"] <= cut]
+    fig.add_trace(go.Scatter(x=low.index, y=low["value"], mode="markers",
+                             marker={"size": 8, "color": ui.PALETTE["red"], "line": {"width": 2, "color": "white"}},
+                             hovertemplate="%{x|%b %d, %Y}: %{y:.1f} (flag on)<extra></extra>"))
+    fig.add_hline(y=cut, line_dash="dot", line_width=1, opacity=0.6,
+                  annotation_text=f"flag at ≤ {cut:g}", annotation_position="bottom right")
+    fig.update_yaxes(range=[0, 100])
+    fig.update_layout(height=260, margin={"l": 0, "r": 0, "t": 4, "b": 0}, showlegend=False, hovermode="closest")
+    return fig
+
+
+def weekly_flag_section(wo: dict, hist: pd.DataFrame | None, eps: pd.DataFrame | None) -> None:
+    t = wo["test"]
+    a, (h1, h2), b = t["all"], t["halves"], t["before"]
+    st.markdown(
+        "A slower read of the technical gauge's oversold end, on weekly bars of the S&P 500 index: the mean of "
+        "weekly RSI-14, the 14-week stochastic (raw and 3-week smoothed) and how far the close sits from its "
+        "34-week average compared with all history since 1950. It reaches the cut-off only after a selloff of "
+        "several weeks, where the daily gauge is already oversold in brief dips. Readings use completed weeks.")
+    st.markdown(
+        f"**How it was followed, {t['period']}** (first week of each episode, S&P 500 from the next close, compared "
+        f"with an average week): {a['episodes']} episodes, next 4 weeks {a['excess_4w']:+.1f}% (t {a['t_4w']:.1f}), "
+        f"next 13 weeks {a['excess_13w']:+.1f}% (t {a['t_13w']:.1f}), up after 4 weeks {a['up']}% of the time "
+        f"(any week: {a['base_up']}%). The daily gauge at ≤ 20 showed nothing ({t['daily_gauge']['excess_4w']:+.1f}%), "
+        f"even at a cut-off that fires as rarely ({t['daily_gauge']['matched_excess_4w']:+.1f}%).")
+    st.markdown(
+        f"**But it belongs to one era.** {h2['period']}: {h2['episodes']} episodes, {h2['excess_4w']:+.1f}% "
+        f"(t {h2['t_4w']:.1f}), {h2['up']}% up. {h1['period']}: {h1['excess_4w']:+.1f}% (t {h1['t_4w']:.1f}). "
+        f"{b['period']}: {b['excess_4w']:+.1f}% (t {b['t_4w']:.1f}). Built on closes only it falls to "
+        f"{t['variants']['closes_only']['excess_4w']:+.1f}% (t {t['variants']['closes_only']['t_4w']:.1f}), on SPY "
+        f"since 1993 to {t['variants']['spy_since_1993']['excess_4w']:+.1f}% (t {t['variants']['spy_since_1993']['t_4w']:.1f}). "
+        "Treat it as a description of the buy-the-dip years, not a rule. The overbought end (≥ 80) is no sell "
+        f"signal: the next 4 weeks rose {t['overbought_80']['up']}% of the time, the same as any week.")
+    if hist is not None and len(hist):
+        ui.chart(weekly_flag_figure(hist, wo["cut"]), key="weekly_flag_chart")
+    if eps is not None and len(eps):
+        e = eps.sort_values("start", ascending=False).head(15)
+        ui.table(e, hide_index=True, column_config={
+            "start": st.column_config.DateColumn("Flag on (week of)", format="MMM D, YYYY"),
+            "reading": st.column_config.NumberColumn("First reading", format="%.1f"),
+            "low": st.column_config.NumberColumn("Lowest", format="%.1f"),
+            "weeks": st.column_config.NumberColumn("Weeks on", format="%d"),
+            "next_4w": st.column_config.NumberColumn("S&P next 4 weeks", format="%+.1f%%"),
+            "next_13w": st.column_config.NumberColumn("S&P next 13 weeks", format="%+.1f%%"),
+        })
+        st.caption(f"Latest {len(e)} of {wo['episodes']} episodes since {wo['history_start'][:4]}. "
+                   "Returns are the S&P 500 index (no dividends); blank until the period has passed.")
+
+
 # ================================================================= header
 st.title("Market Environment")
 meta = load("meta", "json")
@@ -117,6 +186,8 @@ for col, key in zip(cols, cfg.GAUGES):
         ui.chart(ui.gauge(g["value"], g["lo"], g["hi"], g["cuts"], g["colors"]), key=f"gauge_{key}")
         if trend_text(g):
             st.markdown(trend_text(g))
+        if g.get("weekly_oversold"):
+            st.markdown(weekly_flag_text(g["weekly_oversold"]))
         st.caption(g["caption"])
         if g.get("date"):
             st.caption(f"Reading for {g['date']}")
@@ -142,6 +213,11 @@ for col, key in zip(cols, cfg.GAUGES):
                 if link and link.get("coincident") is not None:
                     st.caption(f"Moves with the market: r = {link['coincident']:+.2f} "
                                "(see *Gauges vs the S&P 500* below).")
+
+wo = (gauges.get("technical") or {}).get("weekly_oversold")
+if wo:
+    with st.expander(f"Weekly oversold flag: {'ON' if wo['flag'] else 'off'}"):
+        weekly_flag_section(wo, load("weekly_oversold"), load("weekly_oversold_episodes"))
 
 # ================================================================= gauges vs market
 links = {k: g["vs_spy"] for k, g in gauges.items() if g.get("vs_spy")}

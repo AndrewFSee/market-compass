@@ -383,6 +383,28 @@ GAUGE_PUBLICATION_LAG = {"fear_greed": 1, "liquidity": 5, "technical": 0, "econo
 # gauge and the vs-S&P statistics have decades to work with, not just PRICE_PERIOD.
 BENCHMARK_LONG_PERIOD = "max"
 
+# Weekly oversold flag (added 2026-12-05), shown with the technical gauge. A slower read of its oversold end:
+# weekly bars of the S&P 500 index since 1950 (`ind.weekly_oversold`: mean of weekly RSI-14, stochastic %K-14 raw
+# and 3-week smoothed, and the expanding percentile of the close's gap to its 34-week average). The flag is on
+# while that composite is <= cut; an episode starts after >= gap_weeks weeks above it. Only completed weeks count.
+WEEKLY_OVERSOLD_INDEX = "^GSPC"
+WEEKLY_OVERSOLD_START = "1950-01-01"   # history as tested (Yahoo serves daily bars from 1927)
+WEEKLY_OVERSOLD = {"rsi": 14, "stoch": 14, "smooth": 3, "ma_weeks": 34, "pct_min_weeks": 104, "cut": 20, "gap_weeks": 4}
+# Measured 2026-12-05 (scratch, not in the job): first week of each episode, S&P 500 from the first close after the
+# Friday reading, excess over the average week; t across episodes. The page states these; rerun if the recipe changes.
+WEEKLY_OVERSOLD_TEST = {
+    "period": "1995-2026",
+    "all": {"episodes": 29, "excess_4w": 3.6, "t_4w": 2.4, "excess_13w": 6.1, "t_13w": 2.6, "up": 72, "base_up": 65},
+    "halves": [{"period": "1995-2010", "episodes": 17, "excess_4w": 1.7, "t_4w": 0.8},
+               {"period": "2011-2026", "episodes": 12, "excess_4w": 6.5, "t_4w": 3.6, "up": 92}],
+    "before": {"period": "1954-1994", "episodes": 38, "excess_4w": 0.8, "t_4w": 0.8},
+    # the daily technical gauge at <= 20 (64 episodes) and at a cut that fires as rarely (<= 12, 31 episodes)
+    "daily_gauge": {"excess_4w": -0.3, "matched_excess_4w": -0.2},
+    # the same recipe on closes only (no intraweek high / low) and on SPY since 1993
+    "variants": {"closes_only": {"excess_4w": 2.4, "t_4w": 1.8}, "spy_since_1993": {"excess_4w": 1.7, "t_4w": 1.3}},
+    "overbought_80": {"up": 65, "base_up": 65},   # >= 80: the next 4 weeks rose as often as any week
+}
+
 
 def gauge_label(key: str, v: float | None) -> str:
     if v is None:

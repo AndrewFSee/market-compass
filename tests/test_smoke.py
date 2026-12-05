@@ -672,6 +672,30 @@ def test_job_for_missing_project_is_skipped(tmp_path, monkeypatch):
     assert "other skipped" in (tmp_path / "logs" / "jobs.log").read_text(encoding="utf-8")
 
 
+def test_weekly_oversold_flags_a_multi_week_selloff():
+    import numpy as np
+    from modules.market import indicators as ind
+    days = pd.bdate_range("2000-01-03", periods=260 * 8)
+    r = np.full(len(days), 0.0005)
+    r[-300:-260] = -0.008        # an 8-week, ~27% selloff
+    r[-260:] = 0.002             # then a recovery
+    close = pd.Series(100 * np.exp(np.cumsum(r)), index=days)
+    daily = pd.DataFrame({"high": close * 1.003, "low": close * 0.997, "close": close})
+    v = ind.weekly_oversold(daily)
+    assert v.between(0, 100).all()
+    assert v.min() <= 20 and v.idxmin() >= days[-300] and v.idxmin() <= days[-250]
+    eps = ind.oversold_episodes(v, close, cut=20)
+    assert len(eps) == 1
+    assert days[-300] <= eps["start"].iloc[0] <= days[-260]
+    p = close.index.searchsorted(eps["start"].iloc[0], side="right")   # entry: the first close after the reading
+    assert eps["next_4w"].iloc[0] == pytest.approx((close.iloc[p + 20] / close.iloc[p] - 1) * 100)
+    assert eps["weeks"].iloc[0] >= 1
+    # two dips three weeks apart are one episode with gap_weeks=4, two with gap_weeks=2
+    s = pd.Series([50, 15, 50, 50, 50, 15, 50.0], index=pd.date_range("2020-01-03", periods=7, freq="W-FRI"))
+    assert len(ind.oversold_episodes(s, close, 20, gap_weeks=4)) == 1
+    assert len(ind.oversold_episodes(s, close, 20, gap_weeks=2)) == 2
+
+
 def test_local_jobs_file_adds_private_jobs(tmp_path):
     """data/local_jobs.json adds jobs after the registered ones but can't replace one."""
     import json

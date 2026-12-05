@@ -69,6 +69,15 @@ scores.
   and on the ETF/SPY ratio, 12 sector ETFs since 2000, 338 non-overlapping 4-week periods: IC vs
   next-4-week return over SPY -0.02 (t -0.9; ~0 in both halves); top-3 minus bottom-3 -0.24% per
   4 weeks (t -1.1); sectors with relative vote > +0.3 did no better than the middle.
+- Weekly oversold flag (added 2026-12-05; `ind.weekly_oversold`, `ind.oversold_episodes`, `job.weekly_oversold`, settings
+  `WEEKLY_OVERSOLD*`): weekly bars of ^GSPC since 1950 (`sources.download_ohlc`, unadjusted high/low/close), mean of weekly
+  RSI-14, 14-week stochastic raw and 3-week smoothed, and the expanding percentile of the gap to the 34-week average; flag
+  while <= 20 on completed weeks. Shown on the technical card plus an expander (history, episodes); saved as
+  `weekly_oversold` / `weekly_oversold_episodes`. Measured 2026-12-05 (numbers in `WEEKLY_OVERSOLD_TEST`, which the page
+  states): first week of each episode vs an average week, 1995-2026 29 episodes +3.6% next 4 weeks (t 2.4), but 2011-26
+  +6.5% (t 3.6) vs 1995-2010 +1.7% (t 0.8) and 1954-94 +0.8% (t 0.8); closes only t 1.8, SPY since 1993 t 1.3. The daily
+  gauge at <= 20 or at a cut as rare (<= 12) ~0. Overbought (>= 80) no reversal. The 1950 start matters (from 1927 the
+  percentile shifts ~1 pt); keep it.
 - Sector internals / leadership / cross-asset (`job.sector_internals`, `leadership`, `cross_asset`;
   settings `INTERNALS_*`, `CONTRIBUTION_WINDOWS`, `LEADERSHIP_WEEKS`, `CROSS_ASSET*`): S&P 500 members
   mapped to sector ETFs by GICS (`GICS_TO_ETF`); weights = today's cap with share count held
