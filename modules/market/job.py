@@ -146,7 +146,8 @@ def weekly_oversold(ohlc: pd.DataFrame | None, session: pd.Timestamp) -> tuple[d
                "last_episode": eps["start"].iloc[-1].strftime("%Y-%m-%d") if len(eps) else None,
                "episodes": int(len(eps)), "history_start": done.index[0].strftime("%Y-%m-%d"),
                "test": cfg.WEEKLY_OVERSOLD_TEST}
-    hist = pd.DataFrame({"value": v, "close": daily["close"].reindex(v.index), "complete": True})
+    # the week's last close (a holiday Friday has no bar of its own)
+    hist = pd.DataFrame({"value": v, "close": daily["close"].reindex(v.index, method="ffill"), "complete": True})
     hist.loc[hist.index[-1], "complete"] = not partial
     return summary, hist.rename_axis("date"), eps
 
