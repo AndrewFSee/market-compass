@@ -58,10 +58,13 @@ def forget_changed_modules(prefixes=HUB_PREFIXES) -> list[str]:
 
 
 forget_changed_modules()
-from core import apps, env  # noqa: E402
+from core import apps, env, faults, store  # noqa: E402
 from registry import LINKS, PAGES  # noqa: E402
 
 stamp_loaded_modules()
+
+# a native crash (access violation, as on 2026-12-10) leaves no Python error: log its stacks
+faults.enable(store.data_dir() / "logs" / "apps" / "hub_faults.log")
 
 env.load()  # .env secrets (FRED_API_KEY, ANTHROPIC_API_KEY) for pages that need them
 
