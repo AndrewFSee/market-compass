@@ -410,6 +410,17 @@ Publishers are thin: they call the project's own validated functions, never re-i
   -0.10 (t -0.8), ~0 both halves. CONTRACTING was followed by lower 3m returns (1.0 vs 3.2%), higher vol (19 vs 13%)
   and deeper 3-month drawdowns (-8.5 vs -4.0%), but higher 12m returns before 1990 (17 vs 12%); EXPANDING did no
   better than MODERATE. Beyond trailing vol it adds little for next-3m vol (t -1.7).
+- Earnings as an economic-gauge input, tested 2026-12-21 (scratch `eps/member_eps.py`, `eps/econ_eps_test.py`; not
+  added): the gauge's own recipe (6 / 12-month change, 240-month z, weight = corr with GDP y/y 6 months later; the 16
+  inputs score 0.31-0.62 except the curve -0.06 and real M2 0.15). NIPA corporate profits (FRED CP, CPATAX, 1952-), used
+  from quarter start + 6 months (published 2-3 months after the quarter): weight 0.14 / 0.19 (12-month 0.09 / 0.15); dated
+  at their own quarter they would score 0.44-0.46, so it is the publication lag that kills them (profits are coincident).
+  Walk-forward composite (weights refit monthly on past data, 1975-2026) corr 0.679 -> 0.681; beyond it NW t 1.3 (1975-99
+  2.3, 2000- 0.5), 12-month t 1.8 (2.8 / 0.9). S&P member reported net income (TickerLake `filings_facts`, first-reported
+  quarters known before each month-end, point-in-time members, same-company TTM growth; ~200 members in 2011, ~470 now):
+  weight 0.02 (6m) / -0.12 (12m) 2015-26, raw 2011-26 0.00 / -0.15; beyond the composite t -0.4 / -1.6. GAAP net income
+  swings on one-offs (2026: +37% y/y on investment mark-ups). Side finding: against growth still to come (next 6 months
+  only, not the y/y target) the composite's corr is 0.51 in 1975-99 but 0.14 since 2000; most of its fit is the present.
 - Technical gauge, tested 2026-11-28 (scratch `tech_cuts.py`, not in the job; SPY 1993-08..2026-08, reading used a
   session late): bands left at 40/60 with labels at 20/80. Sessions split 9 / 20 / 25 / 36 / 10% oversold ..
   overbought (median 57: RSI and stochastic run high in a rising market), so the extremes are balanced; re-centering
