@@ -158,7 +158,7 @@ Publishers are thin: they call the project's own validated functions, never re-i
   `data/features.csv`), summary.json (live nowcast, config from `config/settings.yaml` as in
   `run_nowcast.py`). Only the walk-forward panel is used as history: a single
   `Nowcaster.run()` history is in-sample. The panel is not rebuilt by the job
-  (`scripts/build_features.py --start 1967-01-31`, ~9 h as of 2026-11); the monthly task below rebuilds it,
+  (`scripts/build_features.py --start 1967-01-31`, ~9 h in 2026-11, 18.5 h in 2026-12); the monthly task below rebuilds it,
   and the page warns when it is >45 days old.
 - **vol** (stochastic-vol-surface) -> `data/vol/`: overview, history, market, forecasts,
   summary.json. No network: reads what the project's own scheduled scrapers wrote, so the
@@ -304,7 +304,8 @@ Publishers are thin: they call the project's own validated functions, never re-i
   it; registering persistent tasks needs their approval.
 - `scripts/register_panel_task.ps1` registers `\MarketCompass\MacroPanelRebuild` (20th of each
   month, 8 PM, S4U; registered 2026-11-08, needs an elevated prompt). It is XML-defined (the cmdlets
-  have no monthly trigger) and runs `scripts/rebuild_macro_panel.py`: deletes a features.partial.csv
+  have no monthly trigger; time limit 24 h, since a limit kills the wrapper but not the build, so its
+  post-steps are lost) and runs `scripts/rebuild_macro_panel.py`: deletes a features.partial.csv
   older than a day (resuming pins that run's FRED cache), keeps features.prev.csv and restores it
   if the new panel is shorter, then runs `run_jobs.py --only macro`. Log: `data/logs/macro_panel.log`.
 - `scripts/register_buyback_task.ps1` registers `\MarketCompass\BuybackPreOpen` (weekdays 9:20 AM, S4U, no
