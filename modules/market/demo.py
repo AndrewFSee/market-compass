@@ -22,8 +22,10 @@ _FRED_SHAPES = {
           "UMCSENT": (75, 0.05, "pos"), "M2REAL": (7e3, 0.004, "pos"), "TOTALSA": (16, 0.03, "pos"),
           "TEMPHELPS": (2800, 0.01, "pos"), "USALOLITOAASTSAM": (100, 0.003, "pos"),
           "UNRATE": (4.1, 0.01, "ar"), "PAYEMS": (159e3, 0.001, "pos"), "CPIAUCNS": (320, 0.002, "pos"),
-          "CPILFENS": (325, 0.002, "pos"), "PCEPILFE": (125, 0.0018, "pos")},
-    "Q": {"GDPC1": (20e3, 0.006, "pos")},
+          "CPILFENS": (325, 0.002, "pos"), "PCEPILFE": (125, 0.0018, "pos"),
+          "GS10": (4.3, 0.03, "ar"), "TB3MS": (3.5, 0.04, "ar"), "FEDFUNDS": (3.6, 0.04, "ar"),
+          "SAHMREALTIME": (0.2, 0.08, "ar")},
+    "Q": {"GDPC1": (20e3, 0.006, "pos"), "QUSPAM770A": (150, 0.012, "pos")},
 }
 _FREQ = {"D": "B", "W": "W-WED", "M": "MS", "Q": "QS"}
 
@@ -92,6 +94,10 @@ def generate(seed: int = 7) -> dict:
     saar = ((fred["GDPC1"] / fred["GDPC1"].shift(1)) ** 4 - 1) * 100
     fred["GDPNOW"] = (saar + rng.normal(0, 1.2, len(saar))).dropna().rename("GDPNOW")
     fred["GDPC1"] = fred["GDPC1"].iloc[:-1]
+    # NBER recession months (0/1): a few short spells
+    months = fred["UNRATE"].index
+    fred["USREC"] = pd.Series((rng.random(len(months)) < 0.02).astype(float), index=months, name="USREC")
+    fred["USREC"] = fred["USREC"].rolling(8, min_periods=1).max().rename("USREC")
     # leave a few late reporters out of the last month so the coverage logic is exercised
     for sid in ("NEWORDER", "ACOGNO", "DGORDER", "TOTALSA", "M2REAL"):
         fred[sid] = fred[sid].iloc[:-1]

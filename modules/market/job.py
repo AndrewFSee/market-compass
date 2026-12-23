@@ -152,6 +152,81 @@ def weekly_oversold(ohlc: pd.DataFrame | None, session: pd.Timestamp) -> tuple[d
     return summary, hist.rename_axis("date"), eps
 
 
+def decline_severity(ohlc: pd.DataFrame | None, fred: dict, session: pd.Timestamp) -> tuple[dict | None, pd.DataFrame]:
+    """Every 10% decline of the S&P 500 since config.DECLINE['start'] with its outcome and the credit-growth reading
+    at its onset, and where today stands (config.DECLINE, DECLINE_CREDIT, DECLINE_SIGNALS)."""
+    if ohlc is None or ohlc.empty:
+        return None, pd.DataFrame()
+    p, cr, sg = cfg.DECLINE, cfg.DECLINE_CREDIT, cfg.DECLINE_SIGNALS
+    close = ohlc["close"].loc[:session].dropna()
+    # the window needs a year before the start; declines are kept from the start on
+    close = close.loc[pd.Timestamp(p["start"]) - pd.DateOffset(years=2):]
+    eps = ind.decline_episodes(close, p["threshold"], p["window"])
+    eps = eps[eps["onset"] >= pd.Timestamp(p["start"])].reset_index(drop=True)
+    if eps.empty:
+        return None, pd.DataFrame()
+
+    credit = fred.get(cr["series"])
+    growth = (ind.published(credit - credit.shift(cr["years"] * 4), months=cr["lag_months"])
+              if credit is not None else pd.Series(dtype=float))
+    eps["credit_growth"] = [ind.as_of(growth, t) for t in eps["onset"]]
+    rec = fred.get(sg["recession"])
+    eps["recession"] = [bool(rec.loc[r.peak.to_period("M").to_timestamp():r.trough + pd.DateOffset(months=6)].max() > 0)
+                        if rec is not None and not r.ongoing else None for r in eps.itertuples()]
+    eps["bear"] = eps["max_drawdown"] <= p["bear"]
+
+    # where today stands
+    hi = close.iloc[-p["window"]:]
+    last = close.index[-1]
+    now = {"date": last.strftime("%Y-%m-%d"), "close": _f(close.iloc[-1]), "high": _f(hi.max()),
+           "high_date": hi.idxmax().strftime("%Y-%m-%d"), "drawdown": _f((close.iloc[-1] / hi.max() - 1) * 100)}
+    cur = eps.iloc[-1] if bool(eps["ongoing"].iloc[-1]) else None
+    decline = None
+    if cur is not None:
+        decline = {"peak": cur.peak.strftime("%Y-%m-%d"), "onset": cur.onset.strftime("%Y-%m-%d"),
+                   "low": _f(cur.max_drawdown), "low_date": cur.trough.strftime("%Y-%m-%d"),
+                   "below_peak": _f((close.iloc[-1] / cur.peak_close - 1) * 100)}
+    g_now = growth.loc[:last].dropna()
+    done = eps[~eps["ongoing"] & eps["credit_growth"].notna()]
+    credit_now = None
+    if len(g_now) and len(done) >= 9:
+        value = float(g_now.iloc[-1])
+        cuts = done["credit_growth"].quantile([1 / 3, 2 / 3]).to_list()
+        third = 0 if value <= cuts[0] else 1 if value <= cuts[1] else 2
+        lo_hi = [-np.inf, *cuts, np.inf]
+        grp = done[(done["credit_growth"] > lo_hi[third]) & (done["credit_growth"] <= lo_hi[third + 1])]
+        credit_now = {
+            "value": value, "data_quarter": (g_now.index[-1] - pd.DateOffset(months=cr["lag_months"])).strftime("%Y-%m-%d"),
+            "years": cr["years"], "lag_months": cr["lag_months"], "third": ["slowest", "middle", "fastest"][third],
+            "cuts": cuts, "pctile": float((done["credit_growth"] < value).mean() * 100),
+            "group": {"n": int(len(grp)), "bears": int(grp["bear"].sum()),
+                      "long": int((grp["months_underwater"].fillna(np.inf) >= p["long_months"]).sum()),
+                      "median_dd": _f(grp["max_drawdown"].median())},
+        }
+
+    # recession signals, as published by the last session
+    def monthly(sid):
+        return ind.published(fred.get(sid), months=1, days=1)
+    curve = (monthly(sg["long_rate"]) - monthly(sg["bill"])).dropna()
+    ff = monthly(sg["fed_funds"])
+    sahm = monthly(sg["sahm"])
+    curve_recent = curve.loc[:last].tail(sg["curve_months"])
+    signals = {
+        "curve": _f(curve_recent.iloc[-1]) if len(curve_recent) else None,
+        "curve_min": _f(curve_recent.min()) if len(curve_recent) else None,
+        "curve_months": sg["curve_months"],
+        "fed_funds_change_12m": _f(ff.loc[:last].iloc[-1] - ff.loc[:last].iloc[-13]) if len(ff.loc[:last]) > 12 else None,
+        "sahm": _f(sahm.loc[:last].iloc[-1]) if len(sahm.loc[:last]) else None,
+    }
+    completed = eps[~eps["ongoing"]]
+    summary = {"now": now, "decline": decline, "credit": credit_now, "signals": signals,
+               "threshold": p["threshold"] * 100, "bear": p["bear"], "long_months": p["long_months"],
+               "start": p["start"][:4], "episodes": int(len(completed)), "bears": int(completed["bear"].sum()),
+               "test": cfg.DECLINE_TEST}
+    table = eps.drop(columns=["peak_close", "onset_close", "trough_close", "end"])
+    return summary, table
+
+
 def rotation(daily: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame, dict]:
     """Rotation map per group: weekly paths, the latest position of each ETF, and how the
     map's readings were followed historically (config.ROTATION_*)."""
@@ -383,6 +458,7 @@ def build(inputs: dict, log=print) -> dict:
     wo, wo_hist, wo_eps = weekly_oversold(inputs.get("index_ohlc"), session)
     if wo is not None:
         gauges["technical"]["weekly_oversold"] = wo
+    decline, decline_eps = decline_severity(inputs.get("index_ohlc"), fred, session)
     e = gauges["economic"]
     if e["value"] is not None:
         as_of = econ.extra["as_of"]
@@ -456,7 +532,8 @@ def build(inputs: dict, log=print) -> dict:
             "breadth": breadth, "etf_returns": etf_returns, "constituents_perf": cons_perf, **closes,
             "rotation_path": rotation_path, "rotation_now": rotation_now, "rotation_stats": rotation_stats,
             "global_markets": global_markets, "headline_econ": headline, **funding_out, **extras,
-            **({"weekly_oversold": wo_hist, "weekly_oversold_episodes": wo_eps} if wo is not None else {}), "meta": meta}
+            **({"weekly_oversold": wo_hist, "weekly_oversold_episodes": wo_eps} if wo is not None else {}),
+            **({"decline_severity": decline, "decline_episodes": decline_eps} if decline is not None else {}), "meta": meta}
 
 
 def save(outputs: dict) -> None:
