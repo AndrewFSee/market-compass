@@ -574,6 +574,24 @@ Publishers are thin: they call the project's own validated functions, never re-i
   2010-26; 49 industries -0.024 (-2.2) / +0.016 (1.9) / +0.013 (1.3); every variant flips sign between 1965-94 and later,
   and none beats plain 12-1 momentum on the same months (+0.049 / +0.053 / +0.034 on 12; +0.076 / +0.040 / +0.037 on 49).
   The states mostly separate calm from volatile spells; their mean returns are small and noisy.
+- Bear markets vs corrections, research only (2026-12-23, scratch `bear/episodes.py`, `evaluate.py`, `robust.py`; not a job,
+  no page). Episode: ^GSPC (TickerLake) closes 10% below its 252-session high; ends at a new 252-session high. 35 completed
+  since 1950: 11 reached -20% (six more stopped at -18.9..-19.9%, so depth and time underwater were checked too), 10 stayed
+  below the old peak >= 18 months, 12 came with an NBER recession. 24 signals read at the -10% close with publication lags
+  (FRED, Fed excess bond premium, French Banks industry, BIS credit / GDP, nowcaster p_recession). AUC for "became a bear":
+  3-year change in private credit / GDP (QUSPAM770A, 9-month lag) 0.75 (permutation p 0.02; 0.74 before 1988, 0.81 after;
+  2 / 3 / 5-year windows and 6-12 month lags 0.73-0.80; leaving out any decade 0.70-0.80); fastest third 7 of 11 bears
+  (median -22%), slowest third 2 of 12 (-14%); top three 1987, 2007, 2000. Nothing else held: HY 6m change 0.75 but 14
+  episodes (p 0.19), 3-yr real run-up 0.66, Fed funds 12m change 0.63 (0.64 / 0.41 by half), EBP 0.60, banks vs market
+  0.56-0.59, Baa spreads 0.38-0.57, curve inverted in prior 18 months 0.57. Visible weakness pointed the other way (Sahm
+  0.26, p 0.03; unemployment change 0.31, p_recession 0.32, profits falling 0.36): big bears began while the economy looked
+  fine. Curve (0.80), SLOOS (0.86), NFCI (0.84), Fed hikes (0.70) did flag which declines came with a recession, and those
+  went deeper (median -24% vs -14%, 20 vs 7 months underwater), but 4 bears had no recession (1962, 1966, 1987, 2022) and 5
+  recession declines stayed shallow, so none of them tracked depth. 72 tests, so a few p < 0.05 are chance; credit growth
+  stands out for being in the literature (Jorda-Schularick-Taylor, Greenwood et al.) and stable. BIS credit / GDP is revised
+  and jumps when GDP falls (2010); EBP and NFCI are fit on full samples. Forward EPS history does not exist to test.
+  The decline under way (peak 2026-10-06, -10% on 11-20, -11.8% low so far 12-15) read like a correction on every signal
+  (credit / GDP -10 pts over 3 years, Fed cutting, no inversion in 18 months, EBP -0.26, Sahm 0.0).
 - Possible additions: put/call ratio component, 52-week high/low
   history panel, sector/factor relative-strength analysis page, alerts when a gauge
   crosses a band.
