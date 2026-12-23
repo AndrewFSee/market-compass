@@ -255,7 +255,7 @@ Publishers are thin: they call the project's own validated functions, never re-i
   basis; value = B/P, trailing E/P, S/P, D/P; growth = 3-yr EPS and sales-per-share trend, capex/assets,
   ROA. The analyst-forecast factors are left out until the estimate snapshots (since 2026-11-07) have
   history. Each factor clipped 2.5/97.5%, z vs the cap-weighted mean; latest caps from
-  `market/market_caps` when present. ~2.5 min per run (1M facts). Backtest (2026-11-13, 167 month-ends,
+  `market/market_caps` when present. ~3 min on 2026-11-13 (run alone), 13-16 min in the evening refresh by 2026-12 on the same data (cause not checked). Backtest (2026-11-13, 167 month-ends,
   353-503 members with prices): stock-level rank IC next 1m value +0.004 (t 0.2), growth +0.004 (t 0.4),
   ~0 both halves; cheap-and-growing corner -0.17%/month (t -1.2); sector next-3m IC value -0.05 (t -1.0),
   growth +0.07 (t 1.5). TickerLake's membership file has GICS sectors only for current members, so
@@ -322,6 +322,8 @@ Publishers are thin: they call the project's own validated functions, never re-i
   median 4 min from acceptance to first seen; 87% of 6:00-9:30 filings seen before the open. EDGAR
   disseminates nothing after 17:30 ET, so later filings appear at ~6:00 next day (not a SentIQ gap); the one
   real outage was 2026-10-28/29 (~250 filings hours late).
+- TickerLake-Daily (17:30, ~2 h) runs its options stages (~75 min, nothing in the hub reads them) last since 2026-12-23, so
+  every stage the 18:15 refresh reads (analyst, listed_ohlcv, calendar / odds, filings, earnings) finishes by ~18:16.
 - Task triggers created with a UTC offset (`...T16:30:00-04:00`) fire an hour early after DST
   ends. `scripts/fix_task_timezones.ps1` strips the offset so they follow local time; S4U tasks
   (HubRefresh, DailyScraper, PrecloseScraper, TickerLake-Daily) need an elevated prompt.
