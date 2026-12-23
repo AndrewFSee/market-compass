@@ -78,6 +78,13 @@ scores.
   +6.5% (t 3.6) vs 1995-2010 +1.7% (t 0.8) and 1954-94 +0.8% (t 0.8); closes only t 1.8, SPY since 1993 t 1.3. The daily
   gauge at <= 20 or at a cut as rare (<= 12) ~0. Overbought (>= 80) no reversal. The 1950 start matters (from 1927 the
   percentile shifts ~1 pt); keep it.
+- Decline severity (added 2026-12-23; descriptive; `ind.decline_episodes`, `job.decline_severity`, settings `DECLINE*`):
+  every close >= 10% below the 252-session high of ^GSPC since 1950 (same daily bars as the weekly oversold flag) starts
+  a decline that ends at a new 252-session high; each is scored on the 3-year change in BIS private credit / GDP
+  (QUSPAM770A, used 9 months after its quarter starts), today's reading placed in a third of past declines. Recession
+  signals (10Y - 3M from GS10 / TB3MS, FEDFUNDS, SAHMREALTIME, USREC) are context only. Saved as `decline_severity` /
+  `decline_episodes`; an expander under the gauges, open while a decline is under way. Numbers in `DECLINE_TEST` (see
+  "Bear markets vs corrections" under Open items), which the page states; rerun the scratch test if the recipe changes.
 - Sector internals / leadership / cross-asset (`job.sector_internals`, `leadership`, `cross_asset`;
   settings `INTERNALS_*`, `CONTRIBUTION_WINDOWS`, `LEADERSHIP_WEEKS`, `CROSS_ASSET*`): S&P 500 members
   mapped to sector ETFs by GICS (`GICS_TO_ETF`); weights = today's cap with share count held

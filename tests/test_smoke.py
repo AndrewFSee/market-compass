@@ -70,6 +70,10 @@ def test_pages_render(demo_data):
     assert not home.exception
     page = AppTest.from_file(str(ROOT / "modules" / "market" / "page.py"), default_timeout=60).run()
     assert not page.exception, page.exception
+    from core import store
+    ds = store.load_json("market", "decline_severity")
+    assert ds and ds["episodes"] > 0 and ds["credit"] is not None      # demo: 30 years of index bars
+    assert any(e.label.startswith("Decline severity") for e in page.expander)
 
 
 def test_page_without_data(tmp_path, monkeypatch):
@@ -694,6 +698,50 @@ def test_weekly_oversold_flags_a_multi_week_selloff():
     s = pd.Series([50, 15, 50, 50, 50, 15, 50.0], index=pd.date_range("2020-01-03", periods=7, freq="W-FRI"))
     assert len(ind.oversold_episodes(s, close, 20, gap_weeks=4)) == 1
     assert len(ind.oversold_episodes(s, close, 20, gap_weeks=2)) == 2
+
+
+def test_decline_episodes_and_severity():
+    import numpy as np
+    from modules.market import indicators as ind
+    from modules.market import job
+    days = pd.bdate_range("2000-01-03", periods=1400)
+    r = np.full(len(days), 0.0004)
+    r[400:440] = -0.008          # -27%: a bear market
+    r[440:700] = 0.003           # regains the peak and makes new highs
+    r[900:915] = -0.008          # -11%: a correction, regained
+    r[1350:] = -0.004            # a decline under way at the end
+    close = pd.Series(100 * np.exp(np.cumsum(r)), index=days)
+    eps = ind.decline_episodes(close, 0.10, 252)
+    assert len(eps) == 3
+    first, second, last = eps.iloc[0], eps.iloc[1], eps.iloc[2]
+    assert first["peak"] == days[399] and first["trough"] == days[439]
+    assert first["max_drawdown"] == pytest.approx((np.exp(-0.32) - 1) * 100)
+    assert close[first["onset"]] <= 0.9 * close[first["peak"]] < close[days[days.get_loc(first["onset"]) - 1]]
+    assert first["recovered"] > first["trough"] and not first["ongoing"]
+    assert -12 < second["max_drawdown"] < -10 and not second["ongoing"]
+    assert last["ongoing"] and pd.isna(last["end"]) and pd.isna(last["months_underwater"])
+    # published(): a monthly value counts from the day after its month ends
+    m = pd.Series([1.0, 2.0], index=pd.to_datetime(["2020-01-01", "2020-02-01"]))
+    pub = ind.published(m, months=1, days=1)
+    assert ind.as_of(pub, pd.Timestamp("2020-02-01")) != ind.as_of(pub, pd.Timestamp("2020-02-02"))
+    assert ind.as_of(pub, pd.Timestamp("2020-03-02")) == 2.0
+    # the job: credit growth read at each onset as published, today's decline and the matching group
+    ohlc = pd.DataFrame({"close": close})
+    q = pd.date_range("1995-01-01", "2005-12-31", freq="QS")
+    fred = {"QUSPAM770A": pd.Series(np.linspace(100, 150, len(q)), index=q),
+            "USREC": pd.Series(0.0, index=pd.date_range("1999-01-01", "2006-01-01", freq="MS"))}
+    import modules.market.config as cfg
+    monkey = dict(cfg.DECLINE, start="2000-01-01")
+    old = cfg.DECLINE
+    cfg.DECLINE = monkey
+    try:
+        summary, table = job.decline_severity(ohlc, fred, days[-1])
+    finally:
+        cfg.DECLINE = old
+    assert summary["decline"] is not None and summary["decline"]["onset"] == last["onset"].strftime("%Y-%m-%d")
+    assert summary["episodes"] == 2 and summary["bears"] == 1
+    assert table["credit_growth"].notna().all() and len(table) == 3
+    assert summary["credit"] is None          # fewer than 9 completed declines: no thirds
 
 
 def test_local_jobs_file_adds_private_jobs(tmp_path):

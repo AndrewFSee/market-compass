@@ -325,6 +325,7 @@ def all_fred_ids() -> list[str]:
     ids += [c["driver"] for c in CROSS_ASSET if c["kind"] == "fred"]
     ids += [sid for h in HEADLINE_ECON for sid in h["series"]]
     ids += list(FUNDING.values())
+    ids += [DECLINE_CREDIT["series"], *(v for k, v in DECLINE_SIGNALS.items() if k != "curve_months")]
     return list(dict.fromkeys(ids))
 
 
@@ -403,6 +404,38 @@ WEEKLY_OVERSOLD_TEST = {
     # the same recipe on closes only (no intraweek high / low) and on SPY since 1993
     "variants": {"closes_only": {"excess_4w": 2.4, "t_4w": 1.8}, "spy_since_1993": {"excess_4w": 1.7, "t_4w": 1.3}},
     "overbought_80": {"up": 65, "base_up": 65},   # >= 80: the next 4 weeks rose as often as any week
+}
+
+# Decline severity (added 2026-12-23; descriptive, no gauge uses it). Declines of the S&P 500 index (the weekly
+# oversold flag's daily closes): one starts when a close is >= 10% below the 252-session high and ends at a new
+# 252-session high (`ind.decline_episodes`). Each is scored on the one signal that separated bear markets from
+# corrections at the -10% mark: the 3-year change in private non-financial credit / GDP (BIS via FRED, quarterly,
+# used 9 months after its quarter starts). Recession signals are shown as context: they flagged which declines came
+# with a recession, not how deep they went. Monthly FRED averages count from the day after their month ends.
+DECLINE = {"threshold": 0.10, "window": 252, "start": "1950-01-01", "bear": -20.0, "long_months": 18}
+DECLINE_CREDIT = {"series": "QUSPAM770A", "years": 3, "lag_months": 9}
+DECLINE_SIGNALS = {"long_rate": "GS10", "bill": "TB3MS", "fed_funds": "FEDFUNDS", "sahm": "SAHMREALTIME",
+                   "recession": "USREC", "curve_months": 18}
+# Measured 2026-12-23 (scratch bear/evaluate.py, robust.py; 35 completed declines 1950-2025, signals at the onset
+# close with publication lags). AUC = chance the signal read higher in a decline that became a bear (<= -20%) than in
+# one that didn't. The page states these; rerun if the recipe changes.
+DECLINE_TEST = {
+    "run": "2026-12-23", "period": "1950-2025", "episodes": 35, "bears": 11, "near_misses": 6, "long": 10,
+    "recessions": 12,
+    "credit": {"auc": 0.75, "p": 0.02, "auc_pre88": 0.74, "auc_post88": 0.81, "variants": [0.73, 0.80],
+               "leave_decade_out": [0.70, 0.80], "fast_third": {"n": 11, "bears": 7, "median_dd": -22},
+               "slow_third": {"n": 12, "bears": 2, "median_dd": -14}},
+    # nothing else held (AUC for "became a bear")
+    "others": {"Baa spreads (level, 6-month change)": "0.38-0.57", "Excess bond premium": "0.60",
+               "Bank stocks vs the market": "0.56-0.59", "Fed funds, 12-month change": "0.63",
+               "Yield curve inverted in the prior 18 months": "0.57"},
+    # visible economic weakness pointed toward corrections
+    "weak_economy": {"the Sahm rule": 0.26, "rising unemployment": 0.31,
+                     "the macro nowcaster's recession probability": 0.32, "falling profits": 0.36},
+    # recession signals: AUC for "came with a recession"; those declines went deeper, but not reliably
+    "recession": {"curve_auc": 0.80, "fed_auc": 0.70, "median_dd_with": -24, "median_dd_without": -14,
+                  "months_with": 20, "months_without": 7, "bears_without": "1962, 1966, 1987, 2022",
+                  "shallow_with": 5},
 }
 
 

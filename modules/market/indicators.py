@@ -187,6 +187,55 @@ def oversold_episodes(value: pd.Series, close: pd.Series, cut: float, gap_weeks:
     return out
 
 
+def decline_episodes(close: pd.Series, threshold: float = 0.10, window: int = 252) -> pd.DataFrame:
+    """Declines of `close`: one starts (onset) on the first close >= `threshold` below its `window`-session
+    high and ends when the index makes a new `window`-session high. Per decline: the peak (that high), onset,
+    trough (lowest close before the end), end (NaT while under way), max_drawdown in %, and months from the
+    peak until the peak's close was regained (NaN until it is). The last one can be under way (`ongoing`)."""
+    c = close.dropna()
+    v, idx = c.to_numpy(float), c.index
+    high = c.rolling(window, min_periods=min(window, 200)).max().to_numpy()
+    rows, i, n = [], 0, len(v)
+    while i < n:
+        if np.isnan(high[i]) or v[i] > (1 - threshold) * high[i]:
+            i += 1
+            continue
+        lo = max(0, i - window + 1)
+        p = lo + int(np.argmax(v[lo:i + 1]))
+        j = i + 1
+        while j < n and not (v[j] >= high[j]):
+            j += 1
+        seg_end = min(j, n - 1)
+        t = i + int(np.argmin(v[i:seg_end + 1]))
+        rec = p + 1 + np.flatnonzero(v[p + 1:] >= v[p]) if p + 1 < n else np.array([], int)
+        rec = rec[rec > t]
+        rows.append({"peak": idx[p], "peak_close": v[p], "onset": idx[i], "onset_close": v[i],
+                     "trough": idx[t], "trough_close": v[t], "end": idx[j] if j < n else pd.NaT,
+                     "recovered": idx[rec[0]] if len(rec) else pd.NaT, "ongoing": j >= n})
+        i = j + 1
+    out = pd.DataFrame(rows, columns=["peak", "peak_close", "onset", "onset_close", "trough", "trough_close",
+                                      "end", "recovered", "ongoing"])
+    out["max_drawdown"] = (out["trough_close"] / out["peak_close"] - 1) * 100
+    out["months_underwater"] = (out["recovered"] - out["peak"]).dt.days / 30.44
+    return out
+
+
+def published(s: pd.Series | None, months: int = 0, days: int = 0) -> pd.Series:
+    """Re-date a series to when it was public: each observation's date + the publication lag."""
+    s = _clean_series(s)
+    if s is None:
+        return pd.Series(dtype=float)
+    out = s.copy()
+    out.index = s.index + pd.DateOffset(months=months, days=days)
+    return out.sort_index()
+
+
+def as_of(s: pd.Series, t) -> float:
+    """Last value dated on or before `t` (NaN if none)."""
+    s = s.loc[:t].dropna() if len(s) else s
+    return float(s.iloc[-1]) if len(s) else np.nan
+
+
 def liquidity(fred: dict, factors: list[dict], netliq_parts=("WALCL", "WTREGEN", "RRPONTSYD"),
               window=756, min_periods=252) -> Composite:
     """-100..+100. Each factor is z-scored against its trailing ~3 years."""

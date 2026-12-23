@@ -219,6 +219,116 @@ if wo:
     with st.expander(f"Weekly oversold flag: {'ON' if wo['flag'] else 'off'}"):
         weekly_flag_section(wo, load("weekly_oversold"), load("weekly_oversold_episodes"))
 
+
+# ================================================================= decline severity
+def decline_figure(eps: pd.DataFrame, now: float | None, bear: float) -> go.Figure:
+    """Past declines: credit growth at the -10% mark vs how far the decline went (one series, no legend)."""
+    d = eps[~eps["ongoing"]].dropna(subset=["credit_growth"])
+    under = d["months_underwater"].map(lambda m: "not yet regained" if pd.isna(m) else f"{m:.0f} months")
+    rec = d["recession"].map(lambda r: "with a recession" if r else "no recession")
+    fig = go.Figure(go.Scatter(
+        x=d["credit_growth"], y=d["max_drawdown"], mode="markers",
+        marker={"size": 10, "color": ui.PALETTE["teal"], "line": {"width": 2, "color": "white"}},
+        customdata=np.stack([d["onset"].dt.strftime("%b %Y"), under, rec], axis=1),
+        hovertemplate=("Reached −10% in %{customdata[0]}<br>Max drawdown %{y:.0f}%<br>Credit / GDP %{x:+.1f} pts"
+                       "<br>Below the old peak %{customdata[1]}, %{customdata[2]}<extra></extra>")))
+    fig.add_hline(y=bear, line_dash="dot", line_width=1, opacity=0.6,
+                  annotation_text=f"bear market ({bear:.0f}%)", annotation_position="bottom right")
+    if now is not None:
+        fig.add_vline(x=now, line_dash="dash", line_width=2, line_color=ui.PALETTE["amber"],
+                      annotation_text="today", annotation_position="top")
+    fig.update_xaxes(title={"text": "Private credit / GDP, change over the prior 3 years (pts)", "font": {"size": 11}})
+    fig.update_yaxes(title={"text": "Max drawdown (%)", "font": {"size": 11}})
+    fig.update_layout(height=320, margin={"l": 0, "r": 0, "t": 20, "b": 0}, showlegend=False, hovermode="closest")
+    return fig
+
+
+def decline_section(ds: dict, eps: pd.DataFrame | None) -> None:
+    t, now, dec, cr, sg = ds["test"], ds["now"], ds.get("decline"), ds.get("credit"), ds.get("signals") or {}
+    if dec:
+        st.markdown(f"**In a {ds['threshold']:.0f}% decline since {_day(dec['onset'])}.** The S&P 500 peaked on "
+                    f"{_day(dec['peak'])}, closed {ds['threshold']:.0f}% below that on {_day(dec['onset'])}, and its "
+                    f"low so far is {dec['low']:.1f}% ({_day(dec['low_date'])}). It is {abs(dec['below_peak']):.1f}% below "
+                    f"the peak as of {_day(now['date'])}; the decline counts as over at a new 52-week high.")
+    else:
+        st.markdown(f"No {ds['threshold']:.0f}% decline is under way: the S&P 500 is {abs(now['drawdown']):.1f}% below its "
+                    f"52-week high ({_day(now['high_date'])}) as of {_day(now['date'])}. The section below scores a "
+                    "decline when one starts.")
+    c = t["credit"]
+    if cr:
+        g = cr["group"]
+        cols = st.columns(4)
+        cols[0].metric("Below 52-week high", f"{now['drawdown']:.1f}%")
+        cols[1].metric(f"Private credit / GDP, {cr['years']}-yr change", f"{cr['value']:+.1f} pts",
+                       help=(f"BIS total credit to the private non-financial sector, % of GDP, through the quarter "
+                             f"starting {_day(cr['data_quarter'])}. Used {cr['lag_months']} months after the quarter "
+                             "starts, about when it is published. Higher than at "
+                             f"{cr['pctile']:.0f}% of past declines' starts."))
+        cols[2].metric(f"Past declines in the {cr['third']} third", f"{g['bears']} of {g['n']} became bears",
+                       help=f"Declines since {ds['start']} whose credit growth at the −10% mark was in the same third "
+                            f"as today's. Bear = {ds['bear']:.0f}% or worse from the peak.")
+        cols[3].metric("Their median max drawdown", f"{g['median_dd']:.0f}%")
+    st.markdown(
+        f"**Why credit growth.** Of {t['episodes']} completed declines since {t['period'][:4]}, {t['bears']} became bear "
+        f"markets ({t['near_misses']} more stopped just short of −20%). Of 24 signals read on the day a decline first "
+        f"reached −10%, only the {cfg.DECLINE_CREDIT['years']}-year change in private credit relative to GDP separated "
+        f"them: AUC {c['auc']:.2f} (0.5 = a coin flip; {c['auc_pre88']:.2f} before 1988, {c['auc_post88']:.2f} after; "
+        f"{c['variants'][0]:.2f}-{c['variants'][1]:.2f} for other windows and lags). In the fastest third, "
+        f"{c['fast_third']['bears']} of {c['fast_third']['n']} became bears (median {c['fast_third']['median_dd']}%); in "
+        f"the slowest, {c['slow_third']['bears']} of {c['slow_third']['n']} ({c['slow_third']['median_dd']}%). "
+        "That matches research on credit booms before deep downturns.")
+    others = "; ".join(f"{k} {v}" for k, v in t["others"].items())
+    weak = ", ".join(f"{k} {v:.2f}" for k, v in t["weak_economy"].items())
+    st.markdown(f"**What didn't separate them** (AUC): {others}. Signs of a weak economy pointed the other way "
+                f"({weak}): big bear markets began while the economy still looked fine.")
+    r = t["recession"]
+    parts = []
+    if sg.get("curve_min") is not None:
+        inv = "inverted" if sg["curve_min"] < 0 else "not inverted"
+        parts.append(f"10Y − 3M {sg['curve']:+.2f} pts ({inv} in the last {sg['curve_months']} months, low "
+                     f"{sg['curve_min']:+.2f})")
+    if sg.get("fed_funds_change_12m") is not None:
+        parts.append(f"fed funds {sg['fed_funds_change_12m']:+.2f} pts over 12 months")
+    if sg.get("sahm") is not None:
+        parts.append(f"Sahm rule {sg['sahm']:.2f}")
+    st.markdown(
+        f"**Recession signals, for context.** The yield curve (AUC {r['curve_auc']:.2f}) and Fed hikes "
+        f"({r['fed_auc']:.2f}) did flag which declines came with a recession, and those went deeper (median "
+        f"{r['median_dd_with']}% vs {r['median_dd_without']}%, {r['months_with']} vs {r['months_without']} months below "
+        f"the old peak). But bear markets also came without one ({r['bears_without']}) and {r['shallow_with']} "
+        "recession declines stayed shallow, so they did not track depth."
+        + (f" Now: {'; '.join(parts)}." if parts else ""))
+    if eps is not None and len(eps):
+        eps = eps.copy()
+        for col in ("peak", "onset", "trough", "recovered"):
+            eps[col] = pd.to_datetime(eps[col])
+        ui.chart(decline_figure(eps, cr["value"] if cr else None, ds["bear"]), key="decline_chart")
+        tbl = eps.sort_values("onset", ascending=False)[
+            ["onset", "peak", "trough", "max_drawdown", "months_underwater", "credit_growth", "recession"]]
+        ui.table(tbl, hide_index=True, column_config={
+            "onset": st.column_config.DateColumn("Reached −10%", format="MMM D, YYYY"),
+            "peak": st.column_config.DateColumn("Peak", format="MMM D, YYYY"),
+            "trough": st.column_config.DateColumn("Low", format="MMM D, YYYY"),
+            "max_drawdown": st.column_config.NumberColumn("Max drawdown", format="%.1f%%"),
+            "months_underwater": st.column_config.NumberColumn("Months below peak", format="%.0f"),
+            "credit_growth": st.column_config.NumberColumn("Credit / GDP, 3-yr change", format="%+.1f"),
+            "recession": st.column_config.CheckboxColumn("Recession"),
+        })
+    st.caption(f"Measured {t['run']} on {t['episodes']} declines: a historical tendency, not a forecast. With 24 signals "
+               "tested, one strong result could be chance; credit growth held across windows, lags and decades, and "
+               "matches the research. BIS credit / GDP is revised data, and it jumps when GDP falls (2009-10). "
+               "S&P 500 index closes, no dividends. Months below peak are blank until the peak is regained.")
+
+
+ds = load("decline_severity", "json")
+if ds:
+    dec = ds.get("decline")
+    title = (f"Decline severity: in a {ds['threshold']:.0f}% decline since {_day(dec['onset'])} "
+             f"(low {dec['low']:.1f}%)" if dec
+             else f"Decline severity: no {ds['threshold']:.0f}% decline under way")
+    with st.expander(title, expanded=bool(dec)):
+        decline_section(ds, load("decline_episodes"))
+
 # ================================================================= gauges vs market
 links = {k: g["vs_spy"] for k, g in gauges.items() if g.get("vs_spy")}
 if links:
