@@ -927,11 +927,40 @@ rev, rev_names, rev_hist, rev_sum = (load_other("revisions", "sector_revisions")
                                      load_other("revisions", "revisions_names"),
                                      load_other("revisions", "revisions_history"),
                                      load_other("revisions", "summary", "json"))
+fwd_hist = load_other("revisions", "forward")
 with st.container(border=True):
     if rev is None or rev.empty or not rev_sum:
         st.info("No revision data. It comes from the TickerLake project (its daily `analyst` stage, published "
                 "by the `revisions` job); see the README.")
     else:
+        fwd = rev_sum.get("forward") or {}
+        if fwd.get("forward_pe") is not None:
+            def _fmt(v, f):
+                return "–" if v is None else f.format(v)
+            c1, c2, c3, c4 = st.columns(4)
+            c1.metric("S&P 500 forward P/E", _fmt(fwd.get("forward_pe"), "{:.1f}"),
+                      help="Members' total market cap / their total next-12-month consensus earnings")
+            c2.metric("Forward EPS (index points)", _fmt(fwd.get("forward_eps"), "{:,.0f}"),
+                      help="S&P 500 level / forward P/E")
+            c3.metric("Estimate change 30d", _fmt(fwd.get("rev_30d"), "{:+.2f}%"),
+                      help="Next-12-month earnings, same fiscal years and weights, vs the consensus 30 days ago")
+            c4.metric("Estimate change 90d", _fmt(fwd.get("rev_90d"), "{:+.2f}%"))
+            if fwd_hist is not None and len(fwd_hist) >= 5 and "forward_eps" in fwd_hist:
+                h = fwd_hist.sort_values("snapshot_date")
+                fig = go.Figure(go.Scatter(x=h["snapshot_date"], y=h["forward_eps"], mode="lines",
+                                           line={"width": 2}, customdata=h["forward_pe"],
+                                           hovertemplate="%{x|%Y-%m-%d}<br>Forward EPS %{y:,.1f}"
+                                                         "<br>Forward P/E %{customdata:.1f}<extra></extra>"))
+                fig.update_layout(height=220, margin={"l": 0, "r": 0, "t": 26, "b": 0}, showlegend=False,
+                                  title={"text": "S&P 500 forward EPS (next 12 months, index points)",
+                                         "font": {"size": 13}})
+                ui.chart(fig, key="forward_eps_history")
+            st.caption(f"Bottom-up from the same snapshots ({fwd.get('names', 0):.0f} members, "
+                       f"{fwd.get('cap_coverage', 0):.1f}% of the cap): each member's next 12 months blends its "
+                       "current and next fiscal year's consensus by the time left in the current year, times a "
+                       "share count held fixed (dual-class companies once). Total shares rather than S&P's "
+                       "float-adjusted ones, so it differs a little from published figures. Descriptive only: "
+                       "the series starts with the snapshots and cannot be tested until it has about a year.")
         rev = rev.assign(etf=rev["gics_sector"].map(cfg.GICS_TO_ETF)).sort_values("rev_30d", ascending=False)
         days = rev_sum["action_days"]
         table = pd.DataFrame({

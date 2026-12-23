@@ -875,10 +875,19 @@ def test_market_page_with_revisions(demo_data):
           "rising_share": 50.0, "breadth": 5.0} for d in dates for g in sectors]))
     store.save_json("revisions", "summary", {"snapshot_date": "2026-11-07", "snapshots": 6,
                                              "first_snapshot": "2026-11-02", "members": 503, "covered": 501,
-                                             "action_days": 30})
+                                             "action_days": 30,
+                                             "forward": {"snapshot_date": "2026-11-07", "names": 499.0,
+                                                         "cap_coverage": 99.9, "forward_pe": 17.7,
+                                                         "ntm_earnings": 3.79e12, "rev_30d": 0.46, "rev_90d": 2.33,
+                                                         "index_level": 7349.2, "forward_eps": 415.8}})
+    store.save_frame("revisions", "forward", pd.DataFrame({
+        "snapshot_date": dates, "names": 499, "cap_coverage": 99.9, "forward_pe": 17.7, "ntm_earnings": 3.79e12,
+        "rev_30d": 0.46, "rev_90d": 2.33, "index_level": 7349.2, "forward_eps": [410.0, 411, 412, 413, 414, 415.8]}))
     page = AppTest.from_file(str(ROOT / "modules" / "market" / "page.py"), default_timeout=60).run()
     assert not page.exception, page.exception
     assert any("Estimate revisions" in m.value for m in page.markdown)
+    assert any(m.label == "S&P 500 forward P/E" and m.value == "17.7" for m in page.metric)
+    assert any("Bottom-up from the same snapshots" in c.value for c in page.caption)
 
 
 def _fake_events(store):

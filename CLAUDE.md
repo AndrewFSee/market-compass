@@ -179,7 +179,15 @@ Publishers are thin: they call the project's own validated functions, never re-i
   member's EPS consensus daily into `analyst_estimates` and keeps broker rating changes since
   ~2012 in `analyst_ratings` (`tickerlake backfill analyst` for all past members). The publisher
   reads the lake only. The stage runs right after ohlcv in TickerLake-Daily (17:30) so the 18:15
-  hub refresh gets the same day's snapshot. Rating changes were backtested there
+  hub refresh gets the same day's snapshot. Since 2026-12-22 it also publishes `forward` (+ `summary.forward`):
+  bottom-up S&P 500 forward P/E, forward EPS in index points (`^GSPC`, which TickerLake's volatility stage now
+  stores via `yahoo_indices`) and the cap-weighted 30 / 90-day change in next-12-month estimates
+  (`tickerlake.analytics.forward_eps`, tests `tests/test_forward_eps.py`). Per member NTM = FY0 / FY1 consensus
+  blended by time left in FY0; total shares from `market/market_caps` held fixed, dual-class once (by CIK);
+  snapshots put on today's share basis (SNDK 8-for-1 on 2026-11-20 cut its estimates 8x overnight); a '0y' row
+  whose end has passed with 0 analysts has year-stale end dates (AVGO, SNPS, TDG after their Dec 2026 reports),
+  so both ends move a year on. On 2026-12-21: P/E 17.7, EPS ~416, +0.5% / +2.3% over 30 / 90 days. Descriptive;
+  testable after ~a year of snapshots. Rating changes were backtested there
   (`scripts/backtest_analyst_ratings.py`, 2026-11-07): the move happens before the next open;
   drift after it doesn't beat costs.
 - **augury** (augury, added 2026-11-10) -> `data/augury/`: forecast (ticker x horizon 1/5/21: VaR/ES,
