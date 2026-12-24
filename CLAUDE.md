@@ -69,6 +69,13 @@ scores.
   and on the ETF/SPY ratio, 12 sector ETFs since 2000, 338 non-overlapping 4-week periods: IC vs
   next-4-week return over SPY -0.02 (t -0.9; ~0 in both halves); top-3 minus bottom-3 -0.24% per
   4 weeks (t -1.1); sectors with relative vote > +0.3 did no better than the middle.
+  Measured 2026-12-24 (scratch `resmom/resmom.py`): beta-adjusted residual momentum (126-day rolling beta vs SPY,
+  126-day sum of residuals, hold the top 2 of the 9 original SPDRs, daily). A notebook showing it beat SPY 2018-23
+  sat in cash through 2018 (warm-up), ignored ~44x/yr turnover and owed it to 2022 (47% XLE). 1999-2026 net of 5 bp:
+  CAGR 3.3% vs 9.2% equal-weight sectors (t -2.4, both halves, 7 of 28 years ahead); 36 variants (residual, residual /
+  its vol, excess, raw; 63/126/252 days; top 2 daily, top 2/3 monthly) all within +0.65%/yr of equal weight (t <= 0.4);
+  rank IC vs next month -0.02..+0.02. As map confirmation (next 4 weeks vs the sector average): top 2 by residual
+  momentum -0.30% (t -2.0), in Leading -0.37% (t -1.9); quadrant entries backed by it no better (|t| < 1.1).
 - Weekly oversold flag (added 2026-12-05; `ind.weekly_oversold`, `ind.oversold_episodes`, `job.weekly_oversold`, settings
   `WEEKLY_OVERSOLD*`): weekly bars of ^GSPC since 1950 (`sources.download_ohlc`, unadjusted high/low/close), mean of weekly
   RSI-14, 14-week stochastic raw and 3-week smoothed, and the expanding percentile of the gap to the 34-week average; flag
