@@ -330,7 +330,13 @@ Publishers are thin: they call the project's own validated functions, never re-i
   disseminates nothing after 17:30 ET, so later filings appear at ~6:00 next day (not a SentIQ gap); the one
   real outage was 2026-10-28/29 (~250 filings hours late).
 - TickerLake-Daily (17:30, ~2 h) runs its options stages (~75 min, nothing in the hub reads them) last since 2026-12-23, so
-  every stage the 18:15 refresh reads (analyst, listed_ohlcv, calendar / odds, filings, earnings) finishes by ~18:16.
+  every stage the 18:15 refresh reads (analyst, listed_ohlcv, calendar / odds, filings, earnings) finishes by ~18:16
+  on a normal night. Not when Yahoo is slow: on 2026-12-23 every batch took ~3x longer from the first one, listed_ohlcv
+  ran 54 min and ended 18:48, and the refresh published the previous session's NYSE breadth and odds.
+- `scripts/register_catchup_task.ps1` registers `\MarketCompass\TickerLakeCatchUp` (weekdays 7:15 PM, S4U, no catch-up):
+  `run_jobs.py --only breadth events` (~30 s), so a late TickerLake run still reaches those pages the same evening. If
+  the evening refresh still holds `jobs.lock`, the run is skipped. The analyst brief (~18:50) can still see stale
+  NYSE breadth on such nights.
 - Task triggers created with a UTC offset (`...T16:30:00-04:00`) fire an hour early after DST
   ends. `scripts/fix_task_timezones.ps1` strips the offset so they follow local time; S4U tasks
   (HubRefresh, DailyScraper, PrecloseScraper, TickerLake-Daily) need an elevated prompt.
