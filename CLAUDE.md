@@ -262,7 +262,10 @@ Publishers are thin: they call the project's own validated functions, never re-i
   basis; value = B/P, trailing E/P, S/P, D/P; growth = 3-yr EPS and sales-per-share trend, capex/assets,
   ROA. The analyst-forecast factors are left out until the estimate snapshots (since 2026-11-07) have
   history. Each factor clipped 2.5/97.5%, z vs the cap-weighted mean; latest caps from
-  `market/market_caps` when present. ~3 min on 2026-11-13 (run alone), 13-16 min in the evening refresh by 2026-12 on the same data (cause not checked). Backtest (2026-11-13, 167 month-ends,
+  `market/market_caps` when present. ~3 min on 2026-11-13 (run alone), 13-16 min in the evening refresh by
+  2026-12 on the same data, almost all in "Quarterly fundamentals". Not TickerLake's options stage: on 2026-12-23
+  it ran after style and style still took 782 s (fundamentals ~680 s). Cause open; time it alone in the daytime to
+  tell machine load from the code. Backtest (2026-11-13, 167 month-ends,
   353-503 members with prices): stock-level rank IC next 1m value +0.004 (t 0.2), growth +0.004 (t 0.4),
   ~0 both halves; cheap-and-growing corner -0.17%/month (t -1.2); sector next-3m IC value -0.05 (t -1.0),
   growth +0.07 (t 1.5). TickerLake's membership file has GICS sectors only for current members, so
