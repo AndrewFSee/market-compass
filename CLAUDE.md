@@ -269,10 +269,9 @@ Publishers are thin: they call the project's own validated functions, never re-i
   basis; value = B/P, trailing E/P, S/P, D/P; growth = 3-yr EPS and sales-per-share trend, capex/assets,
   ROA. The analyst-forecast factors are left out until the estimate snapshots (since 2026-11-07) have
   history. Each factor clipped 2.5/97.5%, z vs the cap-weighted mean; latest caps from
-  `market/market_caps` when present. ~3 min on 2026-11-13 (run alone), 13-16 min in the evening refresh by
-  2026-12 on the same data, almost all in "Quarterly fundamentals". Not TickerLake's options stage: on 2026-12-23
-  it ran after style and style still took 782 s (fundamentals ~680 s). Cause open; time it alone in the daytime to
-  tell machine load from the code. Backtest (2026-11-13, 167 month-ends,
+  `market/market_caps` when present. ~2-3 min by hand, 13-16 min in the evening refresh by 2026-12 on the same data,
+  almost all in "Quarterly fundamentals": the task context, not TickerLake (119 s by hand while it ran on 2026-12-24,
+  796 s in that evening's refresh); see power throttling under Scheduling. Backtest (2026-11-13, 167 month-ends,
   353-503 members with prices): stock-level rank IC next 1m value +0.004 (t 0.2), growth +0.004 (t 0.4),
   ~0 both halves; cheap-and-growing corner -0.17%/month (t -1.2); sector next-3m IC value -0.05 (t -1.0),
   growth +0.07 (t 1.5). TickerLake's membership file has GICS sectors only for current members, so
@@ -347,6 +346,14 @@ Publishers are thin: they call the project's own validated functions, never re-i
   `run_jobs.py --only breadth events` (~30 s), so a late TickerLake run still reaches those pages the same evening. If
   the evening refresh still holds `jobs.lock`, the run is skipped. The analyst brief (~18:50) can still see stale
   NYSE breadth on such nights.
+- Power throttling: Python runs several times slower in the scheduled tasks than by hand, most likely because Windows
+  throttles windowless background processes (EcoQoS switched on by hand: a CPU loop 5x slower, breadth 17 -> 51 s;
+  BelowNormal priority alone changes little; child processes don't inherit the setting). Exempted 2026-12-24 from an
+  elevated prompt with `powercfg /powerthrottling disable /path <exe>` for uv's shared CPython 3.13 (python.exe and
+  pythonw.exe, under both `cpython-3.13-...` and `cpython-3.13.16-...`); undo with `reset`. TickerLakeCatchUp breadth /
+  events: 68 / 115 s before, 150 / 28 s on the first run after (breadth unexplained), 12 / 19 s on the second (14 / 18 s
+  by hand). Not yet seen on style or the full refresh. Redo it when uv installs a new 3.13.x (the folder name changes);
+  SentIQ's venv (3.11) is not exempted.
 - Task triggers created with a UTC offset (`...T16:30:00-04:00`) fire an hour early after DST
   ends. `scripts/fix_task_timezones.ps1` strips the offset so they follow local time; S4U tasks
   (HubRefresh, DailyScraper, PrecloseScraper, TickerLake-Daily) need an elevated prompt.
