@@ -29,7 +29,9 @@ scores.
 - Private jobs: `<data dir>/local_jobs.json` (git-ignored, same shape as `JOBS`) adds jobs that run after the
   registered ones (`registry.local_jobs`); a name already in `JOBS` is ignored. Keep their scripts under `data/` too.
 - `run_jobs.py` loads secrets from the git-ignored `.env` (`core/env.py`) and holds
-  `data/jobs.lock` so a scheduled and a manual refresh can't overlap.
+  `data/jobs.lock` so a scheduled and a manual refresh can't overlap. A lock whose process is gone is cleared by the
+  next run (`core/procs.py`), any lock after 3 h. On 2026-12-25 a SentIQ run that ended without removing it (probably
+  its 20-min task limit) blocked the 18:15 refresh and the 19:15 catch-up; before that fix only the 3 h rule existed.
 - FRED: set `FRED_API_KEY` in `.env`. The keyless `fredgraph.csv` endpoint resets connections
   from this machine; it is only a slow sequential fallback.
 - Windows Smart App Control is on here and can block venv `python.exe`/`pythonw.exe` and

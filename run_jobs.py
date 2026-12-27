@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import importlib
 import os
+import re
 import subprocess
 import sys
 import time
@@ -23,7 +24,7 @@ LOCK_STALE_HOURS = 3
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 
-from core import env, store  # noqa: E402
+from core import env, procs, store  # noqa: E402
 from core.apps import missing  # noqa: E402
 from registry import JOBS  # noqa: E402
 
@@ -65,10 +66,22 @@ def run_job(target, demo: bool, log) -> None:
         getattr(importlib.import_module(mod_name), fn_name)(demo=demo, log=log)
 
 
+def lock_abandoned(path: Path) -> bool:
+    """True if the run that made the lock is gone (e.g. ended by its task's time limit) or it is very old."""
+    try:
+        made = path.stat().st_mtime
+        owner = re.match(r"pid (\d+)", path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return False
+    if time.time() - made > LOCK_STALE_HOURS * 3600:
+        return True
+    return owner is not None and not procs.alive(int(owner.group(1)), by=made)
+
+
 def acquire_lock(path: Path) -> bool:
     """One refresh at a time (a scheduled run and a manual one would race on the data)."""
-    if path.exists() and time.time() - path.stat().st_mtime > LOCK_STALE_HOURS * 3600:
-        path.unlink(missing_ok=True)  # left behind by a crashed run
+    if lock_abandoned(path):
+        path.unlink(missing_ok=True)
     try:
         fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
     except FileExistsError:
