@@ -271,9 +271,8 @@ Publishers are thin: they call the project's own validated functions, never re-i
   basis; value = B/P, trailing E/P, S/P, D/P; growth = 3-yr EPS and sales-per-share trend, capex/assets,
   ROA. The analyst-forecast factors are left out until the estimate snapshots (since 2026-11-07) have
   history. Each factor clipped 2.5/97.5%, z vs the cap-weighted mean; latest caps from
-  `market/market_caps` when present. ~2-3 min by hand, 13-16 min in the evening refresh by 2026-12 on the same data,
-  almost all in "Quarterly fundamentals": the task context, not TickerLake (119 s by hand while it ran on 2026-12-24,
-  796 s in that evening's refresh); see power throttling under Scheduling. Backtest (2026-11-13, 167 month-ends,
+  `market/market_caps` when present. ~2 min, almost all in "Quarterly fundamentals". It took 13-16 min in the evening
+  refresh until 2026-12-24 because Windows throttled the task (114 s since); see power throttling under Scheduling. Backtest (2026-11-13, 167 month-ends,
   353-503 members with prices): stock-level rank IC next 1m value +0.004 (t 0.2), growth +0.004 (t 0.4),
   ~0 both halves; cheap-and-growing corner -0.17%/month (t -1.2); sector next-3m IC value -0.05 (t -1.0),
   growth +0.07 (t 1.5). TickerLake's membership file has GICS sectors only for current members, so
@@ -341,20 +340,21 @@ Publishers are thin: they call the project's own validated functions, never re-i
   disseminates nothing after 17:30 ET, so later filings appear at ~6:00 next day (not a SentIQ gap); the one
   real outage was 2026-10-28/29 (~250 filings hours late).
 - TickerLake-Daily (17:30, ~2 h) runs its options stages (~75 min, nothing in the hub reads them) last since 2026-12-23, so
-  every stage the 18:15 refresh reads (analyst, listed_ohlcv, calendar / odds, filings, earnings) finishes by ~18:16
-  on a normal night. Not when Yahoo is slow: on 2026-12-23 every batch took ~3x longer from the first one, listed_ohlcv
+  every stage the 18:15 refresh reads (analyst, listed_ohlcv, calendar / odds, filings, earnings) finishes by ~17:53
+  on a normal night (~18:17 before the power-throttling exemption below). Not when Yahoo is slow: on 2026-12-23 every batch took ~3x longer from the first one, listed_ohlcv
   ran 54 min and ended 18:48, and the refresh published the previous session's NYSE breadth and odds.
 - `scripts/register_catchup_task.ps1` registers `\MarketCompass\TickerLakeCatchUp` (weekdays 7:15 PM, S4U, no catch-up):
   `run_jobs.py --only breadth events` (~30 s), so a late TickerLake run still reaches those pages the same evening. If
-  the evening refresh still holds `jobs.lock`, the run is skipped. The analyst brief (~18:50) can still see stale
+  the evening refresh still holds `jobs.lock`, the run is skipped. The analyst brief (~18:28) can still see stale
   NYSE breadth on such nights.
-- Power throttling: Python runs several times slower in the scheduled tasks than by hand, most likely because Windows
+- Power throttling: Python ran several times slower in the scheduled tasks than by hand because Windows
   throttles windowless background processes (EcoQoS switched on by hand: a CPU loop 5x slower, breadth 17 -> 51 s;
   BelowNormal priority alone changes little; child processes don't inherit the setting). Exempted 2026-12-24 from an
   elevated prompt with `powercfg /powerthrottling disable /path <exe>` for uv's shared CPython 3.13 (python.exe and
   pythonw.exe, under both `cpython-3.13-...` and `cpython-3.13.16-...`); undo with `reset`. TickerLakeCatchUp breadth /
   events: 68 / 115 s before, 150 / 28 s on the first run after (breadth unexplained), 12 / 19 s on the second (14 / 18 s
-  by hand). Not yet seen on style or the full refresh. Redo it when uv installs a new 3.13.x (the folder name changes);
+  by hand). First full refresh after it (2026-12-28): 13 min vs 40 on 12-24, style 114 vs 796 s, market 61 vs 241,
+  macro 91 vs 249; TickerLake's stages before options took 23 min vs 47. If jobs turn slow again, check this first; redo it when uv installs a new 3.13.x (the folder name changes);
   SentIQ's venv (3.11) is not exempted.
 - Task triggers created with a UTC offset (`...T16:30:00-04:00`) fire an hour early after DST
   ends. `scripts/fix_task_timezones.ps1` strips the offset so they follow local time; S4U tasks
