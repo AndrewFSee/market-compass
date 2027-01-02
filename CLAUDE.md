@@ -355,7 +355,7 @@ Publishers are thin: they call the project's own validated functions, never re-i
   events: 68 / 115 s before, 150 / 28 s on the first run after (breadth unexplained), 12 / 19 s on the second (14 / 18 s
   by hand). First full refresh after it (2026-12-28): 13 min vs 40 on 12-24, style 114 vs 796 s, market 61 vs 241,
   macro 91 vs 249; TickerLake's stages before options took 23 min vs 47. If jobs turn slow again, check this first; redo it when uv installs a new 3.13.x (the folder name changes);
-  SentIQ's venv (3.11) is not exempted.
+  SentIQ's 3.11 (`cpython-3.11.12-...`) exempted 2027-01-02: hourly job 51-163 s the week before, 22-24 s after (20 s by hand).
 - Task triggers created with a UTC offset (`...T16:30:00-04:00`) fire an hour early after DST
   ends. `scripts/fix_task_timezones.ps1` strips the offset so they follow local time; S4U tasks
   (HubRefresh, DailyScraper, PrecloseScraper, TickerLake-Daily) need an elevated prompt.
